@@ -223,8 +223,8 @@
     <header><h2>Réglages</h2><button class="close" data-close="settings">Fermer</button></header>
     <label class="field">Qualité demandée
       <select id="selQuality">
-        <option value="4k60">Maximum : 4K 60 i/s (sinon 1080p 60, sinon 30 i/s)</option>
-        <option value="4k30">4K 30 i/s</option>
+        <option value="4k60">60 i/s prioritaire (1080p 60 sur ton iPhone)</option>
+        <option value="4k30">Résolution maximale : 4K 30 i/s</option>
         <option value="1080p60">1080p 60 i/s</option>
         <option value="1080p30">1080p 30 i/s</option>
         <option value="720p30">720p 30 i/s</option>
@@ -402,6 +402,17 @@ async function acquire(deviceId, withAudio, startKey, zoomNative) {
     const { video, base } = rungVideo(key, deviceId, zoomNative);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video, audio: withAudio ? AUDIO : false });
+      // Safari ignore le « minimum 50 i/s » : en 4K il répond 30 i/s sans erreur. On vérifie donc nous-mêmes
+      // et on passe au palier suivant (1080p 60) si la cadence obtenue est trop basse.
+      if (RUNGS[key] && RUNGS[key].fps >= 60) {
+        let f = 0;
+        try { f = stream.getVideoTracks()[0].getSettings().frameRate || 0; } catch (e) {}
+        if (f && f < 50) {
+          stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+          lastErr = Object.assign(new Error(`${key} : ${Math.round(f)} i/s seulement`), { name: 'OverconstrainedError' });
+          continue;
+        }
+      }
       return { stream, base, rung: key };
     } catch (e) {
       lastErr = e;
@@ -419,7 +430,7 @@ function classify(label) {
   const l = (label || '').toLowerCase();
   if (/front|avant|facetime/.test(l)) return null;
   if (/triple/.test(l)) return 'triple';
-  if (/dual wide|double grand|grand[- ]angle double/.test(l)) return 'dualwide';
+  if (/dual wide|double.*grand|grand[- ]angle double/.test(l)) return 'dualwide';
   if (/dual|double/.test(l)) return 'dual';
   if (/ultra/.test(l)) return 'ultra';
   if (/tele|télé/.test(l)) return 'tele';
@@ -573,11 +584,11 @@ async function restartCamera() {
 // Safari ne documente pas quelle forme de contrainte il accepte pour le zoom : on essaie plusieurs
 // formes, on vérifie avec getSettings().zoom que la caméra a réellement bougé, et on retient celle qui marche.
 const ZOOM_FORMS = [
-  // Forme combinée en premier : si Safari ne renvoie pas le zoom (invérifiable), elle a le plus de chances d'être appliquée.
-  (z) => Object.assign({}, S.baseVideo, { zoom: z, advanced: [{ zoom: z }] }),
-  (z) => Object.assign({}, S.baseVideo, { advanced: [{ zoom: z }] }),
-  (z) => ({ advanced: [{ zoom: z }] }),
+  // Testé sur iPhone (iOS 27) : { zoom } seul est appliqué ET conserve la résolution / les i/s en cours.
+  // Renvoyer aussi la résolution et les i/s avec le zoom le faisait échouer : on ne le fait plus qu'en dernier recours.
   (z) => ({ zoom: z }),
+  (z) => ({ advanced: [{ zoom: z }] }),
+  (z) => ({ zoom: { exact: z } }),
   (z) => Object.assign({}, S.baseVideo, { zoom: z }),
 ];
 const ZD = { form: 0, requested: null, reported: null, verified: 'non testé', failures: 0 };
@@ -1505,7 +1516,7 @@ $('#selZoom').addEventListener('change', async () => {
   if (!S.lens || !S.videoTrack) return;
   const Z = S.zoom;
   if (S.zoomMode === 'digital' && S.lens.caps) {   // remet le zoom de la caméra au minimum avant de recadrer
-    try { await S.videoTrack.applyConstraints(Object.assign({}, S.baseVideo, { zoom: S.lens.caps.min, advanced: [{ zoom: S.lens.caps.min }] })); } catch (e) {}
+    try { await S.videoTrack.applyConstraints({ zoom: S.lens.caps.min }); } catch (e) {}
   }
   S.lens.hwBroken = false;
   readCaps(S.lens, S.videoTrack);
