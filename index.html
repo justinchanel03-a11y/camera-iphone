@@ -42,8 +42,9 @@
   @keyframes blink{50%{opacity:0}}
   .iconbtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:22px;display:grid;place-items:center}
 
-  #zoomHud{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:34px;font-weight:700;color:var(--yellow);
-    background:rgba(0,0,0,.4);padding:8px 18px;border-radius:18px;pointer-events:none;font-variant-numeric:tabular-nums}
+  #dial{position:absolute;left:0;width:100%;height:140px;touch-action:none;z-index:6;opacity:0;pointer-events:none;transition:opacity .15s}
+  #dial.show{opacity:1;pointer-events:auto}
+  .dim{opacity:0!important;transition:opacity .15s}
 
   /* Bas : zoom + commandes */
   #bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:12px;
@@ -81,6 +82,11 @@
   .btn.primary{background:#0a84ff}
   .btn.danger{background:#5c1a17;color:#ff6961}
   .btn.fav.on{color:var(--yellow)}
+  .btn.big{min-height:58px;font-size:17px}
+  #afterSaveFav{background:#4a3f00;color:var(--yellow)}
+  .hint{font-size:12px;opacity:.7;text-align:center}
+  .help{font-size:14px;background:#1c1c1e;border-radius:12px;padding:4px 14px 10px;margin:4px 0}
+  .help ol{padding-left:20px;margin:6px 0}.help li{margin:6px 0}
   .btn.small{min-height:44px;font-size:14px}
   .x{width:44px;height:44px;border-radius:50%;border:0;background:#3a3a3c;font-size:18px;flex:none}
 
@@ -120,7 +126,7 @@
   #playerVideo{width:100%;max-height:62vh;background:#000;border-radius:12px;margin:6px 0 12px}
   #player .row{margin-bottom:10px}
 
-  #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 210px);background:rgba(28,28,30,.95);
+  #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 290px);background:rgba(28,28,30,.95);
     padding:10px 16px;border-radius:14px;font-size:14px;max-width:88vw;text-align:center;z-index:50;pointer-events:none;
     transition:opacity .25s;opacity:0}
   #toast.show{opacity:1}
@@ -136,18 +142,19 @@
     <button id="btnSettings" class="iconbtn" aria-label="Réglages">⚙︎</button>
   </div>
   <div id="timer" class="hidden"><span class="dot"></span><span id="timerText">00:00</span></div>
-  <div id="zoomHud" class="hidden">1×</div>
 
   <div id="bottom">
     <div id="digitalWarn" class="warn hidden"></div>
     <div id="zoomRow" aria-label="Zoom"></div>
-    <div id="zoomHint">Pincer l’image ou glisser la rangée (← zoom avant)</div>
+    <div id="zoomHint">Glisse le pouce sur les boutons pour la roue de zoom</div>
     <div id="controls">
       <button id="btnGallery" class="side" aria-label="Galerie"><span>▦</span><small>Galerie</small></button>
       <button id="btnRecord" aria-label="Démarrer l’enregistrement"><span></span></button>
       <button id="btnFav" class="side" aria-label="Marquer la dernière vidéo comme favorite" disabled>★<small>Favori</small></button>
     </div>
   </div>
+
+  <canvas id="dial" aria-hidden="true"></canvas>
 
   <div id="afterSheet" class="hidden">
     <div class="head">
@@ -156,10 +163,11 @@
       <button class="x" id="afterClose" aria-label="Fermer">✕</button>
     </div>
     <div class="row">
-      <button class="btn primary" id="afterShare">⬇︎ Enregistrer dans Photos</button>
+      <button class="btn fav big" id="afterSaveFav">★ Favori</button>
+      <button class="btn primary big" id="afterSaveOther">Autre</button>
     </div>
+    <div class="hint">Ouvre le partage : touche « Vidéo → kDrive » (ou « Enregistrer la vidéo » pour Photos).</div>
     <div class="row">
-      <button class="btn small fav" id="afterFav">★ Favori</button>
       <button class="btn small" id="afterPlay">▶︎ Revoir</button>
     </div>
   </div>
@@ -201,7 +209,20 @@
     </label>
     <p class="muted" id="settingsLock"></p>
     <label class="switch"><input type="checkbox" id="keepAll"><span>Conserver toutes les vidéos dans la page (sinon : seulement les favorites)</span></label>
+    <label class="switch"><input type="checkbox" id="autoShare"><span>Ouvrir le partage automatiquement à l’arrêt de chaque vidéo (pour l’envoyer tout de suite dans Photos / kDrive)</span></label>
     <p class="muted" id="storageInfo"></p>
+    <details class="help"><summary>Envoyer dans kDrive (dossiers « Favori » et « Autre »)</summary>
+      <p>Une page web ne peut pas écrire directement dans kDrive (l’API Infomaniak refuse les pages web extérieures) ni dans Photos. Le fichier porte donc un nom qui commence par <b>Favori_</b> ou <b>Autre_</b>, et un Raccourci iOS le range au bon endroit :</p>
+      <ol>
+        <li>Installe l’app <b>kDrive</b>, connecte-toi, et active kDrive dans l’app <b>Fichiers</b> (Parcourir › ••• › Modifier).</li>
+        <li>App <b>Raccourcis</b> › <b>+</b> › nomme-le <b>Vidéo → kDrive</b>. Touche ⓘ › active <b>Afficher dans la feuille de partage</b> (types : Médias, Fichiers).</li>
+        <li>Ajoute l’action <b>Si</b> : <i>Entrée du raccourci</i> › <i>Nom</i> › <b>commence par</b> › <code>Favori</code>.</li>
+        <li>Dans « Si » : action <b>Enregistrer le fichier</b> (Entrée du raccourci), désactive <i>Demander où enregistrer</i>, choisis <b>kDrive › Favori</b>.</li>
+        <li>Dans « Sinon » : même action vers <b>kDrive › Autre</b>.</li>
+        <li>Facultatif, après « Fin de Si » : <b>Enregistrer dans l’album photos</b> (Entrée du raccourci) pour avoir aussi la vidéo dans Photos.</li>
+      </ol>
+      <p>Ensuite, à la fin d’une vidéo : touche <b>★ Favori</b> ou <b>Autre</b>, puis <b>Vidéo → kDrive</b> dans la feuille de partage.</p>
+    </details>
     <details id="diagBox"><summary>Diagnostic (caméra, zoom, format)</summary><pre id="diag"></pre></details>
   </section>
 
@@ -218,10 +239,10 @@
 const $ = (s) => document.querySelector(s);
 const preview = $('#preview');
 const E = {
-  info: $('#info'), timer: $('#timer'), timerText: $('#timerText'), hud: $('#zoomHud'),
+  info: $('#info'), timer: $('#timer'), timerText: $('#timerText'), 
   zoomRow: $('#zoomRow'), warn: $('#digitalWarn'), rec: $('#btnRecord'), fav: $('#btnFav'),
   gallery: $('#btnGallery'), start: $('#startOverlay'), startBtn: $('#btnStart'), err: $('#errorMsg'),
-  after: $('#afterSheet'), afterThumb: $('#afterThumb'), afterInfo: $('#afterInfo'), afterFav: $('#afterFav'),
+  after: $('#afterSheet'), afterThumb: $('#afterThumb'), afterInfo: $('#afterInfo'), afterFav: $('#afterSaveFav'), afterOther: $('#afterSaveOther'), autoShare: $('#autoShare'),
   grid: $('#grid'), favOnly: $('#favOnly'), playerVideo: $('#playerVideo'), pFav: $('#pFav'),
   selQuality: $('#selQuality'), selCam: $('#selCam'), keepAll: $('#keepAll'), storageInfo: $('#storageInfo'),
   diag: $('#diag'), toast: $('#toast'), settingsLock: $('#settingsLock'),
@@ -263,7 +284,7 @@ const MULTI = new Set(['triple', 'dualwide', 'dual']);
    État
    ================================================================ */
 const S = {
-  started:false, qualityKey:'4k60', camChoice:'auto', keepAll:true,
+  started:false, qualityKey:'4k60', camChoice:'auto', keepAll:true, autoShare:false, pendingFav:false, stopTapAt:0,
   videoTrack:null, audioTrack:null, noAudio:false, rung:null, baseVideo:{},
   lenses:[], lens:null, zoom:1, digital:1, switching:false,
   recording:false, recorder:null, chunks:[], recStart:0, recDuration:0, recMime:'', recThumb:'',
@@ -274,9 +295,10 @@ try {
   const st = JSON.parse(localStorage.getItem('camweb-settings') || '{}');
   if (st.qualityKey && RUNGS[st.qualityKey]) S.qualityKey = st.qualityKey;
   if (typeof st.keepAll === 'boolean') S.keepAll = st.keepAll;
+  if (typeof st.autoShare === 'boolean') S.autoShare = st.autoShare;
 } catch (e) { /* stockage indisponible : réglages par défaut */ }
 function saveSettings() {
-  try { localStorage.setItem('camweb-settings', JSON.stringify({ qualityKey:S.qualityKey, keepAll:S.keepAll })); } catch (e) {}
+  try { localStorage.setItem('camweb-settings', JSON.stringify({ qualityKey:S.qualityKey, keepAll:S.keepAll, autoShare:S.autoShare })); } catch (e) {}
 }
 
 /* ================================================================
@@ -371,7 +393,7 @@ function readCaps(l, track) {
   let c = {};
   try { c = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
   const z = c && c.zoom;
-  if (z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min) {
+  if (!l.hwBroken && z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min) {
     l.caps = { min: z.min, max: z.max, step: z.step || 0 };
     // Sur les caméras virtuelles (Triple / Double grand-angle), iOS met zoom = 1 sur l'ultra grand-angle :
     // on affiche alors 0,5× pour zoom natif 1. Si WebKit expose déjà une plage < 1, on la prend telle quelle.
@@ -498,21 +520,61 @@ async function restartCamera() {
 /* ================================================================
    Zoom
    ================================================================ */
-// File d'attente : une seule applyConstraints à la fois, on n'envoie que la dernière valeur demandée.
+// Safari ne documente pas quelle forme de contrainte il accepte pour le zoom : on essaie plusieurs
+// formes, on vérifie avec getSettings().zoom que la caméra a réellement bougé, et on retient celle qui marche.
+const ZOOM_FORMS = [
+  (z) => Object.assign({}, S.baseVideo, { advanced: [{ zoom: z }] }),
+  (z) => ({ advanced: [{ zoom: z }] }),
+  (z) => ({ zoom: z }),
+  (z) => Object.assign({}, S.baseVideo, { zoom: z }),
+];
+const ZD = { form: 0, requested: null, reported: null, verified: 'non testé', failures: 0 };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function reportedZoom(track) {
+  try { const z = track.getSettings().zoom; return typeof z === 'number' ? z : null; } catch (e) { return null; }
+}
+// Renvoie true (vérifié), null (Safari ne renvoie pas la valeur : invérifiable) ou false (ignoré).
+async function tryZoomForm(track, i, z) {
+  const before = reportedZoom(track);
+  try { await track.applyConstraints(ZOOM_FORMS[i](z)); } catch (e) { return false; }
+  await sleep(140);
+  const after = reportedZoom(track);
+  ZD.reported = after;
+  if (after == null) return null;
+  if (Math.abs(after - z) <= Math.max(0.05, z * 0.04)) return true;
+  // La valeur a bougé dans le bon sens : Safari utilise peut-être une autre échelle, on accepte.
+  if (before != null && Math.abs(after - before) > 0.02 && Math.sign(after - before) === Math.sign(z - before)) return true;
+  return false;
+}
 let zQueue = null, zBusy = false;
 function pushHwZoom(native) {
-  zQueue = { native, track: S.videoTrack };
+  zQueue = { native, track: S.videoTrack, lens: S.lens };
   if (zBusy) return;
   zBusy = true;
   (async () => {
     while (zQueue) {
-      const { native: z, track } = zQueue; zQueue = null;
-      if (!track || track.readyState !== 'live') continue;
-      try {
-        // On renvoie aussi résolution/fréquence : applyConstraints remplace TOUTES les contraintes.
-        await track.applyConstraints(Object.assign({}, S.baseVideo, { advanced: [{ zoom: z }] }));
-      } catch (e) {
-        try { await track.applyConstraints({ advanced: [{ zoom: z }] }); } catch (e2) { console.warn('zoom', e2); }
+      const { native: z, track, lens } = zQueue; zQueue = null;
+      if (!track || track.readyState !== 'live' || lens !== S.lens || !lens.caps) continue;
+      ZD.requested = z;
+      // Pendant un geste on n'envoie que la forme retenue ; on ne vérifie qu'à la dernière valeur.
+      if (drag || pinch) { try { await track.applyConstraints(ZOOM_FORMS[ZD.form](z)); } catch (e) {} continue; }
+      let ok = false, interrupted = false;
+      for (let k = 0; k < ZOOM_FORMS.length; k++) {
+        const i = (ZD.form + k) % ZOOM_FORMS.length;
+        const r = await tryZoomForm(track, i, z);
+        if (r !== false) { ZD.form = i; ZD.verified = r ? 'oui' : 'non vérifiable'; ok = true; break; }
+        if (zQueue) { interrupted = true; break; }   // une nouvelle valeur est arrivée entre-temps
+      }
+      if (ok) { ZD.failures = 0; continue; }
+      if (interrupted) continue;
+      // Une valeur égale au zoom minimum peut sembler « ignorée » : on ne conclut qu'après 2 échecs nets.
+      if (Math.abs(z - lens.caps.min) < 0.05) continue;
+      if (++ZD.failures >= 2) {
+        ZD.verified = 'refusé par Safari';
+        lens.hwBroken = true; lens.caps = null; lens.k = MULTI.has(lens.role) ? 1 : ROLE_BASE[lens.role];
+        toast('Safari ignore le zoom matériel : passage au zoom numérique', 3500);
+        applyZoomToLens(clamp(S.zoom, ...lensRange(lens)));
+        updateInfo();
       }
     }
     zBusy = false;
@@ -593,7 +655,7 @@ function renderZoomUI() {
     btn.textContent = on ? fmtZoom(S.zoom) : fmtZoom(p).replace('×', '');
     btn.disabled = S.switching;
   }
-  E.hud.textContent = fmtZoom(S.zoom);
+  drawDial();
   updateWarn();
 }
 
@@ -607,6 +669,88 @@ function updateWarn() {
     : '⚠︎ Zoom numérique (recadrage) : qualité réduite';
 }
 
+/* --- Roue de zoom (comme l'app Appareil photo) ---
+   Un arc gradué apparaît à la place des boutons dès qu'on glisse le pouce dessus (ou après un appui long).
+   Échelle logarithmique : DIAL_PX pixels de glissement = zoom ×2. Glisser vers la gauche = zoom avant. */
+const dial = $('#dial');
+const dctx = dial.getContext('2d');
+const DIAL_H = 140, DIAL_PX = 150;
+let dialHideT = 0;
+const dialShown = () => dial.classList.contains('show');
+function placeDial() {
+  const r = E.zoomRow.getBoundingClientRect();
+  dial.style.top = Math.round(r.bottom - DIAL_H + 6) + 'px';
+  dial.style.height = DIAL_H + 'px';
+  const dpr = window.devicePixelRatio || 1, w = window.innerWidth;
+  if (dial.width !== Math.round(w * dpr) || dial.height !== Math.round(DIAL_H * dpr)) {
+    dial.width = Math.round(w * dpr); dial.height = Math.round(DIAL_H * dpr);
+  }
+}
+function showDial() {
+  if (!S.lens) return;
+  clearTimeout(dialHideT);
+  if (!dialShown()) { placeDial(); dial.classList.add('show'); E.zoomRow.classList.add('dim'); $('#zoomHint').classList.add('dim'); E.warn.classList.add('dim'); }
+  drawDial();
+}
+function hideDialSoon(ms = 1300) {
+  clearTimeout(dialHideT);
+  dialHideT = setTimeout(() => {
+    if (drag || pinch) return;
+    dial.classList.remove('show'); E.zoomRow.classList.remove('dim'); $('#zoomHint').classList.remove('dim'); E.warn.classList.remove('dim');
+  }, ms);
+}
+function dialTicks(a, b) {
+  const out = [];
+  let z = Math.ceil(a * 20 - 1e-6) / 20;
+  while (z <= b + 1e-6) {
+    out.push(z);
+    const st = z < 1 ? 0.05 : z < 2 ? 0.1 : z < 5 ? 0.25 : z < 10 ? 0.5 : 1;
+    z = Math.round((z + st) * 100) / 100;
+  }
+  return out;
+}
+function drawDial() {
+  if (!dialShown()) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = dial.width / dpr, H = dial.height / dpr;
+  const c = dctx;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const R = Math.max(W * 1.15, 420), cx = W / 2, top = 44, cy = top + R;
+  // Fond de la roue
+  c.beginPath(); c.arc(cx, cy, R + 10, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(0,0,0,0.55)'; c.fill();
+  const [a, b] = globalRange();
+  const lz = Math.log2(S.zoom);
+  const maxAng = Math.asin(Math.min(1, (W / 2 + 10) / R));
+  const majors = new Set([0.5, 1, 2, 3, 5, 10, 15]);
+  c.lineCap = 'round';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const z of dialTicks(a, b)) {
+    const ang = (Math.log2(z) - lz) * DIAL_PX / R;
+    if (Math.abs(ang) > maxAng) continue;
+    const sx = Math.sin(ang), cyo = -Math.cos(ang);
+    const major = majors.has(z);
+    const len = major ? 14 : 7;
+    c.strokeStyle = major ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)';
+    c.lineWidth = major ? 2 : 1;
+    c.beginPath();
+    c.moveTo(cx + R * sx, cy + R * cyo);
+    c.lineTo(cx + (R - len) * sx, cy + (R - len) * cyo);
+    c.stroke();
+    if (major) {
+      c.fillStyle = '#fff'; c.font = '600 13px -apple-system,system-ui,sans-serif';
+      c.fillText(fmtZoom(z).replace('×', ''), cx + (R - 30) * sx, cy + (R - 30) * cyo);
+    }
+  }
+  // Repère central + valeur courante
+  c.strokeStyle = '#ffd60a'; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(cx, top - 6); c.lineTo(cx, top + 18); c.stroke();
+  c.fillStyle = '#ffd60a'; c.font = '700 18px -apple-system,system-ui,sans-serif';
+  c.fillText(fmtZoom(S.zoom), cx, top - 22);
+}
+window.addEventListener('resize', () => { if (dialShown()) { placeDial(); drawDial(); } });
+
 /* --- Pincement sur l'aperçu --- */
 const stage = $('#stage');
 let pinch = null;
@@ -616,7 +760,7 @@ stage.addEventListener('touchstart', (e) => {
     e.preventDefault();
     cancelAnimationFrame(animId);
     pinch = { d0: Math.max(10, tdist(e.touches)), z0: S.zoom, want: S.zoom };
-    E.hud.classList.remove('hidden');
+    showDial();
   }
 }, { passive: false });
 stage.addEventListener('touchmove', (e) => {
@@ -629,8 +773,8 @@ stage.addEventListener('touchmove', (e) => {
 const endPinch = (e) => {
   if (!pinch || e.touches.length >= 2) return;
   const want = pinch.want; pinch = null;
-  E.hud.classList.add('hidden');
   requestZoom(want, { allowSwitch: true });  // change d'objectif à la fin du geste si nécessaire
+  hideDialSoon();
 };
 stage.addEventListener('touchend', endPinch);
 stage.addEventListener('touchcancel', endPinch);
@@ -639,38 +783,48 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('gesturechange', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
-/* --- Glisser sur la rangée de boutons pour un réglage fin --- */
+/* --- Un seul pouce : glisser sur les boutons (ou appui long) ouvre la roue --- */
 let drag = null, suppressClick = false;
-E.zoomRow.addEventListener('pointerdown', (e) => {
+function dragStart(e) {
   if (!S.lens || S.switching) return;
-  drag = { x: e.clientX, z0: S.zoom, want: S.zoom, moved: false, id: e.pointerId };
-});
-E.zoomRow.addEventListener('pointermove', (e) => {
+  drag = { x: e.clientX, z0: S.zoom, want: S.zoom, moved: false, id: e.pointerId, el: e.currentTarget, lp: 0 };
+  if (dialShown()) { beginDialDrag(); }
+  else drag.lp = setTimeout(() => { if (drag && !drag.moved) { beginDialDrag(); } }, 320);
+}
+function beginDialDrag() {
+  if (!drag) return;
+  drag.moved = true;
+  clearTimeout(drag.lp);
+  cancelAnimationFrame(animId);
+  try { drag.el.setPointerCapture(drag.id); } catch (err) {}
+  showDial();
+}
+function dragMove(e) {
   if (!drag) return;
   const dx = e.clientX - drag.x;
-  if (!drag.moved && Math.abs(dx) > 8) {
-    drag.moved = true;
-    cancelAnimationFrame(animId);
-    try { E.zoomRow.setPointerCapture(drag.id); } catch (err) {}
-    E.hud.classList.remove('hidden');
-  }
+  if (!drag.moved && Math.abs(dx) > 6) { drag.x = e.clientX; beginDialDrag(); return; }
   if (drag.moved) {
-    drag.want = drag.z0 * Math.pow(2, -dx / 110);   // ~110 px vers la gauche = ×2
+    drag.want = drag.z0 * Math.pow(2, -dx / DIAL_PX);
     const [a, b] = lensRange(S.lens);
     applyZoomToLens(clamp(drag.want, a, b));
   }
-});
-const endDrag = () => {
+}
+function dragEnd() {
   if (!drag) return;
-  if (drag.moved) {
+  clearTimeout(drag.lp);
+  const d = drag; drag = null;
+  if (d.moved) {
     suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);
-    E.hud.classList.add('hidden');
-    requestZoom(drag.want, { allowSwitch: true });
+    if (Math.abs(d.want - d.z0) > 1e-3) requestZoom(d.want, { allowSwitch: true });
+    hideDialSoon();
   }
-  drag = null;
-};
-E.zoomRow.addEventListener('pointerup', endDrag);
-E.zoomRow.addEventListener('pointercancel', endDrag);
+}
+for (const el of [E.zoomRow, dial]) {
+  el.addEventListener('pointerdown', dragStart);
+  el.addEventListener('pointermove', dragMove);
+  el.addEventListener('pointerup', dragEnd);
+  el.addEventListener('pointercancel', dragEnd);
+}
 E.zoomRow.addEventListener('click', (e) => {
   const btn = e.target.closest('.zb');
   if (!btn || suppressClick) return;
@@ -901,6 +1055,8 @@ function startRecording() {
   E.timerText.textContent = '00:00';
   S.timerId = setInterval(() => { E.timerText.textContent = fmtTime((performance.now() - S.recStart) / 1000); }, 250);
   requestWake();
+  S.pendingFav = false;
+  updateFavUI();
   renderZoomUI();
   refreshSettings();
 }
@@ -909,6 +1065,7 @@ function stopRecording() {
   if (!S.recording) return;
   S.recording = false;
   S.recDuration = (performance.now() - S.recStart) / 1000;
+  S.stopTapAt = performance.now();
   clearInterval(S.timerId);
   E.timer.classList.add('hidden');
   E.rec.classList.remove('rec');
@@ -933,12 +1090,15 @@ function finishRecording() {
   S.chunks = [];
   if (!blob.size) { toast('La vidéo est vide (enregistrement interrompu)'); return; }
   const v = { id: 'v' + Date.now() + Math.random().toString(36).slice(2, 6), created: Date.now(),
-    duration: S.recDuration, size: blob.size, mime: type, favorite: false, thumb: S.recThumb, blob, persisted: false };
+    duration: S.recDuration, size: blob.size, mime: type, favorite: S.pendingFav, thumb: S.recThumb, blob, persisted: false };
+  S.pendingFav = false;
   S.videos.unshift(v);
   S.last = v;
   updateLastUI();
   showAfter(v);
-  if (S.keepAll) persist(v).then(renderGalleryIfOpen);
+  // Partage automatique : Safari n'autorise navigator.share que juste après un toucher (ici : le bouton stop).
+  if (S.autoShare && performance.now() - S.stopTapAt < 5000) shareVideo(v, true);
+  if (S.keepAll || v.favorite) persist(v).then(renderGalleryIfOpen);
 }
 
 E.rec.addEventListener('click', () => { S.recording ? stopRecording() : startRecording(); });
@@ -1032,7 +1192,7 @@ async function loadVideos() {
 function fileFor(v) {
   const webm = /webm/.test(v.mime);
   const d = new Date(v.created), p = (n) => String(n).padStart(2, '0');
-  const name = `video-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${webm ? 'webm' : 'mp4'}`;
+  const name = `${v.favorite ? 'Favori' : 'Autre'}_video-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${webm ? 'webm' : 'mp4'}`;
   return new File([v.blob], name, { type: webm ? 'video/webm' : 'video/mp4', lastModified: v.created });
 }
 function download(v) {
@@ -1043,16 +1203,32 @@ function download(v) {
   toast('Téléchargement lancé (dossier Téléchargements de l’app Fichiers)');
 }
 // Doit être appelé directement dans le geste de l'utilisateur (pas d'await avant navigator.share).
-function shareVideo(v) {
+function shareVideo(v, auto) {
   let file;
-  try { file = fileFor(v); } catch (e) { download(v); return; }
+  try { file = fileFor(v); } catch (e) { if (!auto) download(v); return; }
   let can = !!navigator.share;
   try { if (can && navigator.canShare) can = navigator.canShare({ files: [file] }); } catch (e) { can = false; }
-  if (!can) { download(v); return; }
+  if (!can) { if (!auto) download(v); return; }
   navigator.share({ files: [file] }).then(
     () => {},
-    (e) => { if (!e || e.name !== 'AbortError') { console.warn(e); toast('Partage impossible, téléchargement à la place'); download(v); } }
+    (e) => {
+      if (e && e.name === 'AbortError') return;
+      console.warn(e);
+      // Partage automatique refusé (délai du toucher dépassé) : on laisse les boutons de la carte.
+      if (auto || (e && e.name === 'NotAllowedError')) { toast('Touche « ★ Favori » ou « Autre » pour enregistrer la vidéo', 3500); return; }
+      toast('Partage impossible, téléchargement à la place'); download(v);
+    }
   );
+}
+// Un seul toucher : classe la vidéo (Favori / Autre) et ouvre aussitôt la feuille de partage.
+function saveAs(v, fav) {
+  if (!v) return;
+  const changed = v.favorite !== fav;
+  v.favorite = fav;
+  shareVideo(v);            // d'abord le partage, tant que le toucher est « frais »
+  updateFavUI();
+  if (fav || S.keepAll) persist(v).then(renderGalleryIfOpen);
+  else if (changed && v.persisted) unpersist(v).then(renderGalleryIfOpen);
 }
 function urlOf(v) { if (!v.url) v.url = URL.createObjectURL(v.blob); return v.url; }
 
@@ -1081,10 +1257,10 @@ async function deleteVideo(v) {
    ================================================================ */
 function updateFavUI() {
   const lastFav = !!(S.last && S.last.favorite);
-  E.fav.disabled = !S.last;
-  E.fav.classList.toggle('on', lastFav);
+  // Pendant la prise, ★ marque la vidéo en cours comme favorite.
+  E.fav.disabled = !S.last && !S.recording;
+  E.fav.classList.toggle('on', S.recording ? S.pendingFav : lastFav);
   E.afterFav.classList.toggle('on', lastFav);
-  E.afterFav.textContent = lastFav ? '★ Favori' : '☆ Favori';
   if (S.playing) { E.pFav.classList.toggle('on', S.playing.favorite); E.pFav.textContent = S.playing.favorite ? '★ Favori' : '☆ Favori'; }
 }
 function updateLastUI() {
@@ -1102,10 +1278,16 @@ function showAfter(v) {
 }
 function hideAfter() { E.after.classList.add('hidden'); }
 $('#afterClose').addEventListener('click', hideAfter);
-$('#afterShare').addEventListener('click', () => S.last && shareVideo(S.last));
-$('#afterFav').addEventListener('click', () => toggleFav(S.last));
+E.afterFav.addEventListener('click', () => saveAs(S.last, true));
+E.afterOther.addEventListener('click', () => saveAs(S.last, false));
 $('#afterPlay').addEventListener('click', () => S.last && openPlayer(S.last));
-E.fav.addEventListener('click', () => toggleFav(S.last));
+E.fav.addEventListener('click', () => {
+  if (S.recording) {
+    S.pendingFav = !S.pendingFav;
+    toast(S.pendingFav ? '★ Cette vidéo sera classée Favori' : 'Vidéo classée Autre', 1500);
+    updateFavUI();
+  } else toggleFav(S.last);
+});
 
 function openPanel(id) {
   for (const p of ['gallery', 'player', 'settings']) if (p !== id && !(id === 'player' && p === 'gallery')) $('#' + p).classList.add('hidden');
@@ -1179,6 +1361,7 @@ function refreshSettings() {
   E.selQuality.disabled = lock; E.selCam.disabled = lock;
   E.settingsLock.textContent = S.recording ? 'Arrête l’enregistrement pour changer ces réglages.' : (!S.started ? 'Active d’abord la caméra.' : '');
   E.keepAll.checked = S.keepAll;
+  E.autoShare.checked = S.autoShare;
 }
 function refreshDiag() {
   let s = {}, c = {};
@@ -1189,7 +1372,8 @@ function refreshDiag() {
   E.diag.textContent = JSON.stringify({
     navigateur: navigator.userAgent,
     objectif: S.lens && { nom: S.lens.label, role: S.lens.role, facteurAffichéPourZoom1: S.lens.k, zoomMatériel: S.lens.caps },
-    zoomAffiché: Math.round(S.zoom * 100) / 100, recadrageNumérique: Math.round(S.digital * 100) / 100,
+    zoomAffiché: Math.round(S.zoom * 100) / 100,
+    zoomMatérielEnvoi: { formeRetenue: ZD.form, demandé: ZD.requested, renvoyéParSafari: ZD.reported, vérifié: ZD.verified }, recadrageNumérique: Math.round(S.digital * 100) / 100,
     palierDemandé: S.rung, réglagesObtenus: s, capacités: c,
     objectifsDétectés: S.lenses.map(l => `${l.role} : ${l.label}`),
     formatEnregistrement: pickMime(), formatsSupportés: support,
@@ -1225,6 +1409,7 @@ E.selCam.addEventListener('change', async () => {
   }
   refreshDiag();
 });
+E.autoShare.addEventListener('change', () => { S.autoShare = E.autoShare.checked; saveSettings(); });
 E.keepAll.addEventListener('change', async () => {
   S.keepAll = E.keepAll.checked;
   saveSettings();
