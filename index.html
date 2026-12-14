@@ -123,6 +123,23 @@
   .acts button{flex:1;min-height:44px;border:0;border-radius:10px;background:#2c2c2e;font-size:16px;padding:0}
   .acts button.on{color:var(--yellow)}
   .empty{opacity:.6;text-align:center;grid-column:1/-1;padding:40px 0}
+  .hbtns{display:flex;gap:8px}
+  .seg{display:flex;background:#2c2c2e;border-radius:12px;padding:3px;margin:4px 0 10px}
+  .seg button{flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;font-weight:600;font-size:14px}
+  .seg button.on{background:#636366}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .quick button{min-height:44px;border:0;border-radius:12px;background:#1c3a5e;color:#64b5ff;font-weight:600;font-size:14px}
+  #gallery.selecting #grid{padding-bottom:190px}
+  #gallery.selecting .acts{display:none}
+  .card.sel{outline:3px solid #0a84ff;outline-offset:-3px}
+  .check{position:absolute;right:6px;top:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);
+    font-size:16px;line-height:24px;text-align:center;color:#fff;text-shadow:none}
+  .card.sel .check{background:#0a84ff}
+  #selBar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(28,28,30,.97);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    padding:12px calc(var(--sr) + 14px) calc(var(--sb) + 12px) calc(var(--sl) + 14px);display:flex;flex-direction:column;gap:8px;
+    box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+  #selInfo{font-weight:600;text-align:center}
+  #selBar .row>#selDel{flex:0 0 64px}
   #playerVideo{width:100%;max-height:62vh;background:#000;border-radius:12px;margin:6px 0 12px}
   #player .row{margin-bottom:10px}
 
@@ -181,9 +198,21 @@
   </div>
 
   <section id="gallery" class="panel hidden" aria-label="Galerie">
-    <header><h2>Mes vidéos</h2><button class="close" data-close="gallery">Fermer</button></header>
-    <label class="switch"><input type="checkbox" id="favOnly"><span>Favoris seulement ★</span></label>
+    <header><h2>Mes vidéos</h2><div class="hbtns"><button class="close" id="btnSelect">Sélectionner</button><button class="close" data-close="gallery">Fermer</button></div></header>
+    <div class="seg" id="filterSeg"><button data-f="all" class="on">Toutes</button><button data-f="fav">★ Favoris</button><button data-f="other">Autres</button></div>
+    <div class="quick hidden" id="quickSel">
+      <button data-q="fav">Tous les ★ Favoris</button><button data-q="other">Tous les Autres</button>
+      <button data-q="all">Tout</button><button data-q="none">Aucun</button>
+    </div>
     <div id="grid"></div>
+    <div id="selBar" class="hidden">
+      <div id="selInfo">Aucune vidéo sélectionnée</div>
+      <div class="row">
+        <button class="btn primary" id="selShare">⬆︎ Partager (kDrive, Photos, Fichiers)</button>
+        <button class="btn danger" id="selDel" aria-label="Supprimer la sélection">🗑</button>
+      </div>
+      <div class="hint">Dans le partage : <b>kDrive</b> (tu choisis le dossier), <b>Vidéo → kDrive</b> (tri Favori/Autre automatique), <b>Enregistrer N vidéos</b> (Photos) ou <b>Enregistrer dans Fichiers</b> (stockage de l’iPhone).</div>
+    </div>
   </section>
 
   <section id="player" class="panel hidden" aria-label="Lecture">
@@ -216,12 +245,14 @@
       <ol>
         <li>Installe l’app <b>kDrive</b>, connecte-toi, et active kDrive dans l’app <b>Fichiers</b> (Parcourir › ••• › Modifier).</li>
         <li>App <b>Raccourcis</b> › <b>+</b> › nomme-le <b>Vidéo → kDrive</b>. Touche ⓘ › active <b>Afficher dans la feuille de partage</b> (types : Médias, Fichiers).</li>
-        <li>Ajoute l’action <b>Si</b> : <i>Entrée du raccourci</i> › <i>Nom</i> › <b>commence par</b> › <code>Favori</code>.</li>
-        <li>Dans « Si » : action <b>Enregistrer le fichier</b> (Entrée du raccourci), désactive <i>Demander où enregistrer</i>, choisis <b>kDrive › Favori</b>.</li>
+        <li>Ajoute l’action <b>Répéter avec chaque élément</b> de <i>Entrée du raccourci</i> (pour envoyer plusieurs vidéos d’un coup). Mets les étapes suivantes <b>à l’intérieur</b> de cette boucle.</li>
+        <li>Ajoute l’action <b>Si</b> : <i>Élément répété</i> › <i>Nom</i> › <b>commence par</b> › <code>Favori</code>.</li>
+        <li>Dans « Si » : action <b>Enregistrer le fichier</b> (Élément répété), désactive <i>Demander où enregistrer</i>, choisis <b>kDrive › Favori</b>.</li>
         <li>Dans « Sinon » : même action vers <b>kDrive › Autre</b>.</li>
-        <li>Facultatif, après « Fin de Si » : <b>Enregistrer dans l’album photos</b> (Entrée du raccourci) pour avoir aussi la vidéo dans Photos.</li>
+        <li>Facultatif, après « Fin de Si » (toujours dans la boucle) : <b>Enregistrer dans l’album photos</b> (Élément répété) pour avoir aussi la vidéo dans Photos.</li>
       </ol>
-      <p>Ensuite, à la fin d’une vidéo : touche <b>★ Favori</b> ou <b>Autre</b>, puis <b>Vidéo → kDrive</b> dans la feuille de partage.</p>
+      <p>Ensuite, à la fin d’une vidéo : touche <b>★ Favori</b> ou <b>Autre</b>, puis <b>Vidéo → kDrive</b> dans la feuille de partage. Dans la galerie : <b>Sélectionner</b> › <b>Tous les ★ Favoris</b> (ou Autres) › <b>Partager</b> › <b>Vidéo → kDrive</b>.</p>
+      <p>Sans raccourci, tu peux aussi toucher <b>kDrive</b> dans la feuille de partage et choisir le dossier toi-même : partage alors les Favoris et les Autres séparément.</p>
     </details>
     <details id="diagBox"><summary>Diagnostic (caméra, zoom, format)</summary><pre id="diag"></pre></details>
   </section>
@@ -243,7 +274,7 @@ const E = {
   zoomRow: $('#zoomRow'), warn: $('#digitalWarn'), rec: $('#btnRecord'), fav: $('#btnFav'),
   gallery: $('#btnGallery'), start: $('#startOverlay'), startBtn: $('#btnStart'), err: $('#errorMsg'),
   after: $('#afterSheet'), afterThumb: $('#afterThumb'), afterInfo: $('#afterInfo'), afterFav: $('#afterSaveFav'), afterOther: $('#afterSaveOther'), autoShare: $('#autoShare'),
-  grid: $('#grid'), favOnly: $('#favOnly'), playerVideo: $('#playerVideo'), pFav: $('#pFav'),
+  grid: $('#grid'), playerVideo: $('#playerVideo'), pFav: $('#pFav'),
   selQuality: $('#selQuality'), selCam: $('#selCam'), keepAll: $('#keepAll'), storageInfo: $('#storageInfo'),
   diag: $('#diag'), toast: $('#toast'), settingsLock: $('#settingsLock'),
 };
@@ -1300,26 +1331,49 @@ function closePanel(id) {
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
 
 function renderGalleryIfOpen() { if (!$('#gallery').classList.contains('hidden')) renderGallery(); }
+const G = { filter: 'all', selecting: false, sel: new Set() };
+const galleryList = () => S.videos.filter(v => G.filter === 'all' || (G.filter === 'fav') === v.favorite);
 function renderGallery() {
-  const favOnly = E.favOnly.checked;
-  const list = S.videos.filter(v => !favOnly || v.favorite);
+  // Nettoie la sélection des vidéos supprimées entre-temps.
+  for (const id of [...G.sel]) if (!S.videos.some(v => v.id === id)) G.sel.delete(id);
+  $('#gallery').classList.toggle('selecting', G.selecting);
+  $('#btnSelect').textContent = G.selecting ? 'Annuler' : 'Sélectionner';
+  $('#quickSel').classList.toggle('hidden', !G.selecting);
+  $('#selBar').classList.toggle('hidden', !G.selecting);
+  for (const b of $('#filterSeg').children) b.classList.toggle('on', b.dataset.f === G.filter);
+  const list = galleryList();
   E.grid.innerHTML = '';
   if (!list.length) {
-    E.grid.innerHTML = `<p class="empty">${favOnly ? 'Aucune vidéo favorite.' : 'Aucune vidéo pour l’instant.'}</p>`;
-    return;
+    E.grid.innerHTML = `<p class="empty">${G.filter === 'fav' ? 'Aucune vidéo favorite.' : G.filter === 'other' ? 'Aucune vidéo « Autre ».' : 'Aucune vidéo pour l’instant.'}</p>`;
   }
   for (const v of list) {
     const card = document.createElement('div');
-    card.className = 'card'; card.dataset.id = v.id;
+    const sel = G.sel.has(v.id);
+    card.className = 'card' + (G.selecting && sel ? ' sel' : ''); card.dataset.id = v.id;
     card.innerHTML =
-      `<button class="thumb" data-a="play" aria-label="Lire">▶︎<span class="dur">${fmtTime(v.duration)}</span>${v.favorite ? '<span class="star">★</span>' : ''}</button>` +
+      `<button class="thumb" data-a="${G.selecting ? 'pick' : 'play'}" aria-label="${G.selecting ? 'Sélectionner' : 'Lire'}">${G.selecting ? '' : '▶︎'}` +
+      `<span class="dur">${fmtTime(v.duration)}</span>${v.favorite ? '<span class="star">★</span>' : ''}` +
+      `${G.selecting ? `<span class="check">${sel ? '✓' : ''}</span>` : ''}</button>` +
       `<div class="meta">${fmtDate(v.created)} · ${fmtSize(v.size)}${v.persisted ? '' : ' · <i>non conservée</i>'}</div>` +
-      `<div class="acts"><button data-a="share" aria-label="Enregistrer dans Photos">⬇︎</button>` +
+      `<div class="acts"><button data-a="share" aria-label="Partager / enregistrer">⬆︎</button>` +
       `<button data-a="fav" class="${v.favorite ? 'on' : ''}" aria-label="Favori">${v.favorite ? '★' : '☆'}</button>` +
       `<button data-a="del" aria-label="Supprimer">🗑</button></div>`;
     if (v.thumb) card.querySelector('.thumb').style.backgroundImage = `url("${v.thumb}")`;
     E.grid.appendChild(card);
   }
+  updateSelBar();
+}
+function selectedVideos() { return S.videos.filter(v => G.sel.has(v.id)); }
+function updateSelBar() {
+  const list = selectedVideos();
+  const total = list.reduce((a, v) => a + (v.size || 0), 0);
+  const nf = list.filter(v => v.favorite).length;
+  $('#selInfo').textContent = list.length
+    ? `${list.length} vidéo${list.length > 1 ? 's' : ''} sélectionnée${list.length > 1 ? 's' : ''} · ${fmtSize(total)}` +
+      (nf && nf < list.length ? ` (${nf} ★, ${list.length - nf} autres)` : nf ? ' (★ Favoris)' : ' (Autres)')
+    : 'Aucune vidéo sélectionnée';
+  $('#selShare').disabled = !list.length;
+  $('#selDel').disabled = !list.length;
 }
 E.grid.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]');
@@ -1328,12 +1382,72 @@ E.grid.addEventListener('click', (e) => {
   const v = S.videos.find(x => x.id === card.dataset.id);
   if (!v) return;
   const a = b.dataset.a;
-  if (a === 'play') openPlayer(v);
+  if (a === 'pick') {
+    G.sel.has(v.id) ? G.sel.delete(v.id) : G.sel.add(v.id);
+    const on = G.sel.has(v.id);
+    card.classList.toggle('sel', on);
+    card.querySelector('.check').textContent = on ? '✓' : '';
+    updateSelBar();
+  }
+  else if (a === 'play') openPlayer(v);
   else if (a === 'share') shareVideo(v);
   else if (a === 'fav') toggleFav(v);
   else if (a === 'del') deleteVideo(v);
 });
-E.favOnly.addEventListener('change', renderGallery);
+$('#filterSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  G.filter = b.dataset.f; renderGallery();
+});
+$('#btnSelect').addEventListener('click', () => { G.selecting = !G.selecting; G.sel.clear(); renderGallery(); });
+$('#quickSel').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  const q = b.dataset.q;
+  G.sel.clear();
+  if (q !== 'none') {
+    for (const v of S.videos) if (q === 'all' || (q === 'fav') === v.favorite) G.sel.add(v.id);
+    G.filter = q;   // on affiche ce qu'on vient de sélectionner
+  }
+  renderGallery();
+});
+// Partage groupé : une seule feuille de partage pour tous les fichiers (appel direct dans le toucher).
+function shareMany(list) {
+  if (!list.length) return;
+  if (list.length === 1) { shareVideo(list[0]); return; }
+  let files;
+  try { files = list.map(fileFor); } catch (e) { toast('Impossible de préparer les fichiers'); return; }
+  let can = !!navigator.share;
+  try { if (can && navigator.canShare) can = navigator.canShare({ files }); } catch (e) { can = false; }
+  if (!can) { downloadMany(list); return; }
+  const total = list.reduce((a, v) => a + (v.size || 0), 0);
+  if (total > 1.5e9) toast('Gros envoi : si le partage échoue, envoie les vidéos en plusieurs fois', 4000);
+  navigator.share({ files }).then(() => {}, (e) => {
+    if (e && e.name === 'AbortError') return;
+    console.warn(e);
+    toast('Partage refusé (trop de fichiers ou trop lourd ?). Essaie avec moins de vidéos.', 4500);
+  });
+}
+function downloadMany(list) {
+  // Sans feuille de partage : téléchargements successifs (le navigateur peut demander une confirmation).
+  list.forEach((v, i) => setTimeout(() => download(v), i * 700));
+}
+$('#selShare').addEventListener('click', () => shareMany(selectedVideos()));
+$('#selDel').addEventListener('click', async () => {
+  const list = selectedVideos();
+  if (!list.length) return;
+  if (!confirm(`Supprimer définitivement ${list.length} vidéo${list.length > 1 ? 's' : ''} de la page ?\n(Les copies déjà dans Photos ou kDrive ne sont pas touchées.)`)) return;
+  let failed = 0;
+  for (const v of list) {
+    if (v.persisted && !(await unpersist(v))) { failed++; continue; }
+    try { v.url && URL.revokeObjectURL(v.url); } catch (e) {}
+    S.videos = S.videos.filter(x => x !== v);
+    G.sel.delete(v.id);
+    if (S.last === v) { S.last = null; hideAfter(); }
+  }
+  if (!S.last) S.last = S.videos[0] || null;
+  updateLastUI();
+  renderGallery();
+  toast(failed ? `${failed} vidéo(s) n’ont pas pu être supprimées` : 'Vidéos supprimées', 2500);
+});
 function openGallery() { if (S.recording) return; renderGallery(); openPanel('gallery'); }
 E.gallery.addEventListener('click', openGallery);
 $('#btnStartGallery').addEventListener('click', openGallery);
