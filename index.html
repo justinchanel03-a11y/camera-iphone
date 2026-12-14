@@ -108,6 +108,7 @@
   .field{display:flex;flex-direction:column;gap:6px;padding:10px 4px;font-size:14px;opacity:.95}
   .field select{min-height:48px;border-radius:12px;background:#2c2c2e;color:#fff;border:0;padding:0 12px;font-size:16px}
   .muted{opacity:.65;font-size:13px}
+  #probeOut{white-space:pre-wrap;word-break:break-word;font-size:11px;background:#000;padding:10px;border-radius:10px;max-height:50vh;overflow:auto;-webkit-user-select:text;user-select:text}
   #diag{white-space:pre-wrap;word-break:break-word;font-size:11px;background:#1c1c1e;padding:10px;border-radius:10px}
   details summary{padding:12px 4px;font-weight:600}
 
@@ -250,6 +251,17 @@
       <p>Ensuite, à la fin d’une vidéo : touche <b>★ Favori</b> ou <b>Autre</b>, puis <b>Vidéo → kDrive</b> dans la feuille de partage. Dans la galerie : <b>Sélectionner</b> › <b>Tous les ★ Favoris</b> (ou Autres) › <b>Partager</b> › <b>Vidéo → kDrive</b>.</p>
       <p>Sans raccourci, tu peux aussi toucher <b>kDrive</b> dans la feuille de partage et choisir le dossier toi-même : partage alors les Favoris et les Autres séparément.</p>
     </details>
+    <label class="field">Zoom
+      <select id="selZoom">
+        <option value="auto">Automatique (zoom de la caméra, meilleure qualité)</option>
+        <option value="digital">Numérique (recadrage : marche toujours, qualité réduite)</option>
+      </select>
+    </label>
+    <div class="help">
+      <p><b>Test complet de la caméra</b> : essaie chaque objectif en 4K/1080p à 60 et 30 i/s et teste le zoom. Dure environ 30 s. Copie ensuite le résultat et envoie-le-moi.</p>
+      <div class="row"><button class="btn primary" id="btnProbe">Lancer le test</button><button class="btn" id="btnCopyProbe" disabled>Copier le résultat</button></div>
+      <pre id="probeOut" class="hidden"></pre>
+    </div>
     <details id="diagBox"><summary>Diagnostic (caméra, zoom, format)</summary><pre id="diag"></pre></details>
   </section>
 
@@ -320,7 +332,7 @@ const MULTI = new Set(['triple', 'dualwide', 'dual']);
    État
    ================================================================ */
 const S = {
-  started:false, qualityKey:'4k60', camChoice:'auto', keepAll:true, autoShare:false, pendingFav:false, stopTapAt:0,
+  started:false, zoomMode:'auto', qualityKey:'4k60', camChoice:'auto', keepAll:true, autoShare:false, pendingFav:false, stopTapAt:0,
   videoTrack:null, audioTrack:null, noAudio:false, rung:null, baseVideo:{},
   lenses:[], lens:null, zoom:1, digital:1, switching:false,
   recording:false, recorder:null, chunks:[], recStart:0, recDuration:0, recMime:'', recThumb:'',
@@ -332,9 +344,10 @@ try {
   if (st.qualityKey && RUNGS[st.qualityKey]) S.qualityKey = st.qualityKey;
   if (typeof st.keepAll === 'boolean') S.keepAll = st.keepAll;
   if (typeof st.autoShare === 'boolean') S.autoShare = st.autoShare;
+  if (st.zoomMode === 'digital') S.zoomMode = 'digital';
 } catch (e) { /* stockage indisponible : réglages par défaut */ }
 function saveSettings() {
-  try { localStorage.setItem('camweb-settings', JSON.stringify({ qualityKey:S.qualityKey, keepAll:S.keepAll, autoShare:S.autoShare })); } catch (e) {}
+  try { localStorage.setItem('camweb-settings', JSON.stringify({ qualityKey:S.qualityKey, keepAll:S.keepAll, autoShare:S.autoShare, zoomMode:S.zoomMode })); } catch (e) {}
 }
 
 /* ================================================================
@@ -430,7 +443,7 @@ function readCaps(l, track) {
   let c = {};
   try { c = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
   const z = c && c.zoom;
-  if (!l.hwBroken && z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min) {
+  if (S.zoomMode !== 'digital' && !l.hwBroken && z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min) {
     l.caps = { min: z.min, max: z.max, step: z.step || 0 };
     // Sur les caméras virtuelles (Triple / Double grand-angle), iOS met zoom = 1 sur l'ultra grand-angle :
     // on affiche alors 0,5× pour zoom natif 1. Si WebKit expose déjà une plage < 1, on la prend telle quelle.
@@ -560,6 +573,8 @@ async function restartCamera() {
 // Safari ne documente pas quelle forme de contrainte il accepte pour le zoom : on essaie plusieurs
 // formes, on vérifie avec getSettings().zoom que la caméra a réellement bougé, et on retient celle qui marche.
 const ZOOM_FORMS = [
+  // Forme combinée en premier : si Safari ne renvoie pas le zoom (invérifiable), elle a le plus de chances d'être appliquée.
+  (z) => Object.assign({}, S.baseVideo, { zoom: z, advanced: [{ zoom: z }] }),
   (z) => Object.assign({}, S.baseVideo, { advanced: [{ zoom: z }] }),
   (z) => ({ advanced: [{ zoom: z }] }),
   (z) => ({ zoom: z }),
@@ -1482,6 +1497,118 @@ function refreshDiag() {
 }
 $('#btnSettings').addEventListener('click', () => { refreshSettings(); refreshDiag(); openPanel('settings'); });
 $('#diagBox').addEventListener('toggle', refreshDiag);
+
+/* --- Choix du mode de zoom --- */
+$('#selZoom').value = S.zoomMode || 'auto';
+$('#selZoom').addEventListener('change', async () => {
+  S.zoomMode = $('#selZoom').value; saveSettings();
+  if (!S.lens || !S.videoTrack) return;
+  const Z = S.zoom;
+  if (S.zoomMode === 'digital' && S.lens.caps) {   // remet le zoom de la caméra au minimum avant de recadrer
+    try { await S.videoTrack.applyConstraints(Object.assign({}, S.baseVideo, { zoom: S.lens.caps.min, advanced: [{ zoom: S.lens.caps.min }] })); } catch (e) {}
+  }
+  S.lens.hwBroken = false;
+  readCaps(S.lens, S.videoTrack);
+  const [a, b] = lensRange(S.lens);
+  applyZoomToLens(clamp(Z, a, b));
+  updateInfo(); refreshDiag();
+});
+
+/* --- Test complet : chaque caméra × chaque mode, + zoom --- */
+function measureFps(ms) {
+  return new Promise((resolve) => {
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) { setTimeout(() => resolve(null), ms); return; }
+    let n = 0, done = false; const t0 = performance.now();
+    const cb = () => { if (done) return; n++; if (performance.now() - t0 < ms) preview.requestVideoFrameCallback(cb); };
+    preview.requestVideoFrameCallback(cb);
+    setTimeout(() => { done = true; resolve(Math.round(n * 1000 / (performance.now() - t0))); }, ms);
+  });
+}
+let probeText = '';
+$('#btnProbe').addEventListener('click', async () => {
+  if (S.recording || S.switching || !S.started) { toast('Active la caméra (sans enregistrer) avant le test'); return; }
+  const btn = $('#btnProbe'), out = $('#probeOut');
+  btn.disabled = true; $('#btnCopyProbe').disabled = true; out.classList.remove('hidden');
+  const lines = [];
+  const log = (t) => { lines.push(t); out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight; };
+  const r2 = (x) => typeof x === 'number' ? Math.round(x * 100) / 100 : x;
+  log('Navigateur : ' + navigator.userAgent);
+  log('Page : ' + location.href.split('#')[0] + ' · ' + new Date().toISOString());
+  S.switching = true;
+  const keepLens = S.lens, keepZoom = S.zoom;
+  try { if (S.videoTrack) { S.videoTrack.onended = null; S.videoTrack.stop(); } } catch (e) {}
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) { log('enumerateDevices : ' + e.name); }
+  log('Caméras : ' + devs.map(d => d.label || '(sans nom)').join(' | '));
+  for (const d of devs) {
+    if (classify(d.label) === null) continue;   // caméra avant : ignorée
+    log('\n■ ' + (d.label || d.deviceId.slice(0, 8)));
+    let capsDone = false;
+    for (const key of ['4k60', '1080p60', '4k30', '1080p30']) {
+      const R = RUNGS[key];
+      const fr = R.fps >= 60 ? { min: 50, ideal: 60 } : { ideal: 30 };
+      let t = null;
+      try {
+        const st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: d.deviceId }, width: { ideal: R.w }, height: { ideal: R.h }, frameRate: fr }, audio: false });
+        t = st.getVideoTracks()[0];
+        preview.srcObject = st; try { await preview.play(); } catch (e) {}
+        await sleep(300);
+        const s = t.getSettings();
+        const real = R.fps >= 60 ? await measureFps(1000) : null;
+        log(`  ${key} → ${s.width}×${s.height} @ ${r2(s.frameRate)} i/s` + (real != null ? ` (mesuré ${real})` : ''));
+        if (!capsDone) {
+          capsDone = true;
+          let c = {};
+          try { c = t.getCapabilities ? t.getCapabilities() : {}; } catch (e) { log('  getCapabilities : ' + e.name); }
+          log(`  capacités : fps ${JSON.stringify(c.frameRate)} · largeur ${JSON.stringify(c.width)} · hauteur ${JSON.stringify(c.height)} · zoom ${JSON.stringify(c.zoom)}`);
+          log(`  zoom dans getSettings : ${'zoom' in s ? r2(s.zoom) : 'absent'}`);
+          if (c.zoom && c.zoom.max > c.zoom.min) {
+            const target = clamp(c.zoom.min * 2, c.zoom.min, c.zoom.max);
+            const forms = {
+              'zoom seul': { zoom: target },
+              'advanced': { advanced: [{ zoom: target }] },
+              'exact': { zoom: { exact: target } },
+            };
+            for (const [name, cons] of Object.entries(forms)) {
+              try { await t.applyConstraints({ zoom: c.zoom.min }); } catch (e) {}
+              await sleep(200);
+              try {
+                await t.applyConstraints(cons);
+                await sleep(400);
+                const s2 = t.getSettings();
+                log(`  zoom « ${name} » ${r2(target)} → OK, renvoyé ${'zoom' in s2 ? r2(s2.zoom) : 'absent'}, ${s2.width}×${s2.height} @ ${r2(s2.frameRate)}`);
+              } catch (e) { log(`  zoom « ${name} » → ÉCHEC ${e.name} ${e.message || ''}`); }
+            }
+          }
+        }
+      } catch (e) {
+        log(`  ${key} → ÉCHEC ${e.name}${e.constraint ? ' (' + e.constraint + ')' : ''}`);
+      } finally {
+        try { t && t.stop(); } catch (e) {}
+      }
+    }
+  }
+  log('\nFin du test.');
+  probeText = lines.join('\n');
+  S.switching = false;
+  // Relance la caméra comme avant le test.
+  S.lens = keepLens; S.zoom = keepZoom;
+  try {
+    const r = await acquire(keepLens.deviceId, false, S.qualityKey);
+    await useVideoTrack(r.stream.getVideoTracks()[0], keepLens, r.base, r.rung);
+    const [a, b] = lensRange(S.lens); applyZoomToLens(clamp(keepZoom, a, b));
+  } catch (e) { restartCamera(); }
+  btn.disabled = false; $('#btnCopyProbe').disabled = false;
+});
+$('#btnCopyProbe').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(probeText); toast('Résultat copié : colle-le dans ton message'); }
+  catch (e) {
+    // Repli : sélectionne le texte pour un copier manuel.
+    const r = document.createRange(); r.selectNodeContents($('#probeOut'));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    toast('Touche « Copier » dans le menu qui apparaît');
+  }
+});
 E.selQuality.addEventListener('change', async () => {
   if (S.recording || !S.lens) return;
   S.qualityKey = E.selQuality.value;
