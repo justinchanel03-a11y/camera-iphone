@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Caméra</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+    --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px);
+    --yellow:#ffd60a; --red:#ff3b30; --glass:rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
+    font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    touch-action:manipulation;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+  button{font:inherit;color:inherit;cursor:pointer}
+  button:disabled{opacity:.45}
+  .hidden{display:none!important}
+
+  #app{position:fixed;inset:0;overflow:hidden}
+  #preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transform-origin:50% 50%}
+  #stage{position:absolute;inset:0;touch-action:none}
+
+  /* Barre du haut */
+  #topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;
+    padding:calc(var(--st) + 8px) calc(var(--sr) + 12px) 8px calc(var(--sl) + 12px);pointer-events:none}
+  #topbar>*{pointer-events:auto}
+  .pill{background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:12px;padding:6px 10px;
+    font-size:11.5px;font-variant-numeric:tabular-nums;line-height:1.3}
+  #info{max-width:62vw}
+  #info b{font-weight:600}
+  #timer{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--st) + 8px);background:var(--red);
+    font-size:17px;font-weight:600;padding:4px 12px;border-radius:8px;display:flex;align-items:center;gap:6px}
+  #timer .dot{width:9px;height:9px;border-radius:50%;background:#fff;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .iconbtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:22px;display:grid;place-items:center}
+
+  #zoomHud{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:34px;font-weight:700;color:var(--yellow);
+    background:rgba(0,0,0,.4);padding:8px 18px;border-radius:18px;pointer-events:none;font-variant-numeric:tabular-nums}
+
+  /* Bas : zoom + commandes */
+  #bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:12px;
+    padding:28px calc(var(--sr) + 16px) calc(var(--sb) + 18px) calc(var(--sl) + 16px);
+    background:linear-gradient(to bottom,transparent,rgba(0,0,0,.6));pointer-events:none}
+  #bottom>*{pointer-events:auto}
+  .warn{background:rgba(255,159,10,.92);color:#000;font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:10px;text-align:center;max-width:92%}
+  #zoomRow{display:flex;gap:6px;padding:5px;background:rgba(0,0,0,.35);border-radius:999px;touch-action:none;min-height:56px}
+  .zb{width:46px;height:46px;border-radius:50%;border:0;background:rgba(30,30,30,.75);font-size:13px;font-weight:600;
+    font-variant-numeric:tabular-nums;padding:0;transition:background .15s}
+  .zb.on{color:var(--yellow);font-size:14.5px;background:rgba(30,30,30,.95)}
+  #zoomHint{font-size:11px;opacity:.7;margin-top:-6px}
+  #controls{width:100%;max-width:430px;display:flex;align-items:center;justify-content:space-between}
+  #btnRecord{width:86px;height:86px;border-radius:50%;border:5px solid #fff;background:transparent;padding:0;display:grid;place-items:center}
+  #btnRecord span{display:block;width:68px;height:68px;border-radius:50%;background:var(--red);transition:all .22s ease}
+  #btnRecord.rec span{width:34px;height:34px;border-radius:8px}
+  .side{width:66px;height:66px;border-radius:16px;border:2px solid rgba(255,255,255,.85);background:rgba(30,30,30,.7);padding:0;
+    overflow:hidden;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px}
+  .side small{font-size:10.5px;font-weight:600;margin-top:1px}
+  .side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .side img+small{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.55);padding:2px 0}
+  #btnFav.on{color:var(--yellow);border-color:var(--yellow)}
+
+  /* Carte après enregistrement */
+  #afterSheet{position:absolute;left:calc(var(--sl) + 10px);right:calc(var(--sr) + 10px);top:calc(var(--st) + 60px);
+    background:rgba(28,28,30,.94);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:18px;padding:12px;
+    display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:480px;margin:0 auto}
+  #afterSheet .head{display:flex;gap:10px;align-items:center}
+  #afterSheet img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#333;flex:none}
+  #afterSheet .txt{flex:1;font-size:14px}
+  #afterSheet .txt small{display:block;opacity:.7;font-size:12px}
+  .row{display:flex;gap:8px}
+  .row>button{flex:1}
+  .btn{min-height:50px;border:0;border-radius:14px;background:#3a3a3c;font-weight:600;font-size:15px;padding:0 12px}
+  .btn.primary{background:#0a84ff}
+  .btn.danger{background:#5c1a17;color:#ff6961}
+  .btn.fav.on{color:var(--yellow)}
+  .btn.small{min-height:44px;font-size:14px}
+  .x{width:44px;height:44px;border-radius:50%;border:0;background:#3a3a3c;font-size:18px;flex:none}
+
+  /* Écran de démarrage / erreurs */
+  #startOverlay{position:absolute;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;
+    padding:calc(var(--st) + 24px) calc(var(--sr) + 24px) calc(var(--sb) + 24px) calc(var(--sl) + 24px)}
+  #startOverlay h1{margin:0;font-size:28px}
+  #startOverlay p{margin:0;opacity:.8;max-width:420px}
+  #btnStart{min-width:240px;min-height:58px;font-size:18px}
+  #errorMsg{background:#3b1210;color:#ffb4ab;border-radius:14px;padding:14px;white-space:pre-line;text-align:left;max-width:440px;font-size:14.5px;opacity:1!important}
+
+  /* Panneaux plein écran */
+  .panel{position:absolute;inset:0;background:#0b0b0c;overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:20;
+    padding:calc(var(--st) + 8px) calc(var(--sr) + 14px) calc(var(--sb) + 24px) calc(var(--sl) + 14px);-webkit-user-select:text;user-select:text}
+  .panel header{position:sticky;top:calc(-1 * (var(--st) + 8px));display:flex;align-items:center;justify-content:space-between;
+    background:#0b0b0c;padding:10px 0;z-index:2}
+  .panel h2{margin:0;font-size:24px}
+  .close{min-height:44px;border:0;border-radius:22px;background:#2c2c2e;padding:0 18px;font-weight:600}
+  .switch{display:flex;align-items:center;gap:12px;padding:12px 4px;font-size:15px}
+  .switch input{width:26px;height:26px;accent-color:var(--yellow);flex:none}
+  .field{display:flex;flex-direction:column;gap:6px;padding:10px 4px;font-size:14px;opacity:.95}
+  .field select{min-height:48px;border-radius:12px;background:#2c2c2e;color:#fff;border:0;padding:0 12px;font-size:16px}
+  .muted{opacity:.65;font-size:13px}
+  #diag{white-space:pre-wrap;word-break:break-word;font-size:11px;background:#1c1c1e;padding:10px;border-radius:10px}
+  details summary{padding:12px 4px;font-weight:600}
+
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:6px}
+  .card{background:#1c1c1e;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+  .thumb{position:relative;border:0;padding:0;aspect-ratio:3/4;background:#2c2c2e center/cover no-repeat;display:grid;place-items:center;font-size:34px;color:rgba(255,255,255,.9);text-shadow:0 1px 6px #000}
+  .thumb .dur{position:absolute;right:6px;bottom:6px;font-size:12px;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:6px;text-shadow:none}
+  .thumb .star{position:absolute;left:6px;top:4px;font-size:22px;color:var(--yellow)}
+  .meta{font-size:12px;opacity:.75;padding:6px 8px 0}
+  .acts{display:flex;gap:6px;padding:8px}
+  .acts button{flex:1;min-height:44px;border:0;border-radius:10px;background:#2c2c2e;font-size:16px;padding:0}
+  .acts button.on{color:var(--yellow)}
+  .empty{opacity:.6;text-align:center;grid-column:1/-1;padding:40px 0}
+  #playerVideo{width:100%;max-height:62vh;background:#000;border-radius:12px;margin:6px 0 12px}
+  #player .row{margin-bottom:10px}
+
+  #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 210px);background:rgba(28,28,30,.95);
+    padding:10px 16px;border-radius:14px;font-size:14px;max-width:88vw;text-align:center;z-index:50;pointer-events:none;
+    transition:opacity .25s;opacity:0}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <video id="preview" autoplay playsinline muted webkit-playsinline></video>
+  <div id="stage"></div>
+
+  <div id="topbar">
+    <div id="info" class="pill">Caméra inactive</div>
+    <button id="btnSettings" class="iconbtn" aria-label="Réglages">⚙︎</button>
+  </div>
+  <div id="timer" class="hidden"><span class="dot"></span><span id="timerText">00:00</span></div>
+  <div id="zoomHud" class="hidden">1×</div>
+
+  <div id="bottom">
+    <div id="digitalWarn" class="warn hidden"></div>
+    <div id="zoomRow" aria-label="Zoom"></div>
+    <div id="zoomHint">Pincer l’image ou glisser la rangée (← zoom avant)</div>
+    <div id="controls">
+      <button id="btnGallery" class="side" aria-label="Galerie"><span>▦</span><small>Galerie</small></button>
+      <button id="btnRecord" aria-label="Démarrer l’enregistrement"><span></span></button>
+      <button id="btnFav" class="side" aria-label="Marquer la dernière vidéo comme favorite" disabled>★<small>Favori</small></button>
+    </div>
+  </div>
+
+  <div id="afterSheet" class="hidden">
+    <div class="head">
+      <img id="afterThumb" alt="">
+      <div class="txt"><b>Vidéo prête</b><small id="afterInfo"></small></div>
+      <button class="x" id="afterClose" aria-label="Fermer">✕</button>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="afterShare">⬇︎ Enregistrer dans Photos</button>
+    </div>
+    <div class="row">
+      <button class="btn small fav" id="afterFav">★ Favori</button>
+      <button class="btn small" id="afterPlay">▶︎ Revoir</button>
+    </div>
+  </div>
+
+  <div id="startOverlay">
+    <h1>🎥 Caméra</h1>
+    <p>Filme avec la caméra arrière, zoome comme dans l’app Appareil photo, puis enregistre tes vidéos dans Photos.</p>
+    <button id="btnStart" class="btn primary">Activer la caméra</button>
+    <button id="btnStartGallery" class="btn small">Voir mes vidéos</button>
+    <div id="errorMsg" class="hidden"></div>
+  </div>
+
+  <section id="gallery" class="panel hidden" aria-label="Galerie">
+    <header><h2>Mes vidéos</h2><button class="close" data-close="gallery">Fermer</button></header>
+    <label class="switch"><input type="checkbox" id="favOnly"><span>Favoris seulement ★</span></label>
+    <div id="grid"></div>
+  </section>
+
+  <section id="player" class="panel hidden" aria-label="Lecture">
+    <header><h2 id="playerTitle">Vidéo</h2><button class="close" data-close="player">Fermer</button></header>
+    <video id="playerVideo" controls playsinline webkit-playsinline></video>
+    <div class="row"><button class="btn primary" id="pShare">⬇︎ Enregistrer dans Photos</button></div>
+    <div class="row"><button class="btn fav" id="pFav">★ Favori</button><button class="btn danger" id="pDel">Supprimer</button></div>
+  </section>
+
+  <section id="settings" class="panel hidden" aria-label="Réglages">
+    <header><h2>Réglages</h2><button class="close" data-close="settings">Fermer</button></header>
+    <label class="field">Qualité demandée
+      <select id="selQuality">
+        <option value="4k60">Maximum : 4K 60 i/s (repli automatique)</option>
+        <option value="4k30">4K 30 i/s</option>
+        <option value="1080p60">1080p 60 i/s</option>
+        <option value="1080p30">1080p 30 i/s</option>
+        <option value="720p30">720p 30 i/s</option>
+      </select>
+    </label>
+    <label class="field">Caméra / objectif
+      <select id="selCam"><option value="auto">Automatique</option></select>
+    </label>
+    <p class="muted" id="settingsLock"></p>
+    <label class="switch"><input type="checkbox" id="keepAll"><span>Conserver toutes les vidéos dans la page (sinon : seulement les favorites)</span></label>
+    <p class="muted" id="storageInfo"></p>
+    <details id="diagBox"><summary>Diagnostic (caméra, zoom, format)</summary><pre id="diag"></pre></details>
+  </section>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================================================================
+   Raccourcis DOM
+   ================================================================ */
+const $ = (s) => document.querySelector(s);
+const preview = $('#preview');
+const E = {
+  info: $('#info'), timer: $('#timer'), timerText: $('#timerText'), hud: $('#zoomHud'),
+  zoomRow: $('#zoomRow'), warn: $('#digitalWarn'), rec: $('#btnRecord'), fav: $('#btnFav'),
+  gallery: $('#btnGallery'), start: $('#startOverlay'), startBtn: $('#btnStart'), err: $('#errorMsg'),
+  after: $('#afterSheet'), afterThumb: $('#afterThumb'), afterInfo: $('#afterInfo'), afterFav: $('#afterFav'),
+  grid: $('#grid'), favOnly: $('#favOnly'), playerVideo: $('#playerVideo'), pFav: $('#pFav'),
+  selQuality: $('#selQuality'), selCam: $('#selCam'), keepAll: $('#keepAll'), storageInfo: $('#storageInfo'),
+  diag: $('#diag'), toast: $('#toast'), settingsLock: $('#settingsLock'),
+};
+
+/* ================================================================
+   Constantes
+   ================================================================ */
+const ZMAX = 15;      // zoom affiché maximum
+const DIG_MAX = 5;    // recadrage numérique maximum (mode dégradé)
+const TELE_K = 3;     // facteur supposé du téléobjectif (2×, 3× ou 5× selon le modèle : inconnaissable depuis le web)
+const PRESETS = [0.5, 1, 2, 3, 5];
+const RUNGS = {
+  '4k60':   { w: 3840, h: 2160, fps: 60 },
+  '4k30':   { w: 3840, h: 2160, fps: 30 },
+  '1080p60':{ w: 1920, h: 1080, fps: 60 },
+  '1080p30':{ w: 1920, h: 1080, fps: 30 },
+  '720p30': { w: 1280, h: 720,  fps: 30 },
+};
+const LADDER = ['4k60', '4k30', '1080p60', '1080p30', '720p30', 'basic'];
+const AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+const MIME_CANDIDATES = [
+  'video/mp4;codecs=avc1,mp4a.40.2',
+  'video/mp4;codecs=avc1',
+  'video/mp4',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+];
+// Objectifs : rôle -> facteur affiché quand le zoom natif vaut 1, et plage supposée avant ouverture.
+const ROLE_ORDER = ['triple', 'dualwide', 'dual', 'wide', 'ultra', 'tele', 'other'];
+const ROLE_NAME = { triple:'Triple (multi-objectifs)', dualwide:'Double grand-angle (0,5× + 1×)', dual:'Double (1× + télé)',
+  wide:'Grand-angle', ultra:'Ultra grand-angle', tele:'Téléobjectif', other:'Caméra' };
+const ROLE_BASE = { triple:0.5, dualwide:0.5, dual:1, wide:1, ultra:0.5, tele:TELE_K, other:1 };
+const ROLE_ASSUME = { triple:[0.5,ZMAX], dualwide:[0.5,10], dual:[1,10], wide:[1,DIG_MAX], ultra:[0.5,0.5*DIG_MAX], tele:[TELE_K,ZMAX], other:[1,DIG_MAX] };
+const MULTI = new Set(['triple', 'dualwide', 'dual']);
+
+/* ================================================================
+   État
+   ================================================================ */
+const S = {
+  started:false, qualityKey:'4k60', camChoice:'auto', keepAll:true,
+  videoTrack:null, audioTrack:null, noAudio:false, rung:null, baseVideo:{},
+  lenses:[], lens:null, zoom:1, digital:1, switching:false,
+  recording:false, recorder:null, chunks:[], recStart:0, recDuration:0, recMime:'', recThumb:'',
+  useCanvas:false, drawing:false, canvasStream:null, canvasFps:30,
+  videos:[], last:null, playing:null, measuredFps:0, fpsGen:0, wake:null, timerId:0,
+};
+try {
+  const st = JSON.parse(localStorage.getItem('camweb-settings') || '{}');
+  if (st.qualityKey && RUNGS[st.qualityKey]) S.qualityKey = st.qualityKey;
+  if (typeof st.keepAll === 'boolean') S.keepAll = st.keepAll;
+} catch (e) { /* stockage indisponible : réglages par défaut */ }
+function saveSettings() {
+  try { localStorage.setItem('camweb-settings', JSON.stringify({ qualityKey:S.qualityKey, keepAll:S.keepAll })); } catch (e) {}
+}
+
+/* ================================================================
+   Utilitaires
+   ================================================================ */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function fmtZoom(z) {
+  let s;
+  if (z < 0.995) s = z.toFixed(1);
+  else if (Math.abs(z - Math.round(z)) < 0.05) s = String(Math.round(z));
+  else s = z.toFixed(1);
+  return s.replace('.', ',') + '×';
+}
+function fmtTime(t) {
+  t = Math.max(0, Math.floor(t));
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(2).replace('.', ',') + ' Go' : (b / 1e6).toFixed(1).replace('.', ',') + ' Mo'; }
+function fmtDate(ms) {
+  try { return new Date(ms).toLocaleString('fr-FR', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }); }
+  catch (e) { return new Date(ms).toISOString(); }
+}
+let toastTimer = 0;
+function toast(msg, ms = 2600) {
+  E.toast.textContent = msg;
+  E.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => E.toast.classList.remove('show'), ms);
+}
+const baseMime = (t) => (t || 'video/mp4').split(';')[0].trim() || 'video/mp4';
+
+/* ================================================================
+   Accès caméra (avec repli progressif des contraintes)
+   ================================================================ */
+function rungVideo(key, deviceId, zoomNative) {
+  const base = key === 'basic' ? {} : {
+    width: { ideal: RUNGS[key].w }, height: { ideal: RUNGS[key].h }, frameRate: { ideal: RUNGS[key].fps },
+  };
+  const video = Object.assign({}, base);
+  if (deviceId) video.deviceId = { exact: deviceId };
+  else video.facingMode = 'environment';
+  if (zoomNative != null) video.advanced = [{ zoom: zoomNative }]; // facultatif : ignoré si non géré
+  return { video, base };
+}
+async function acquire(deviceId, withAudio, startKey, zoomNative) {
+  const from = Math.max(0, LADDER.indexOf(startKey));
+  let lastErr = null;
+  for (const key of LADDER.slice(from)) {
+    const { video, base } = rungVideo(key, deviceId, zoomNative);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video, audio: withAudio ? AUDIO : false });
+      return { stream, base, rung: key };
+    } catch (e) {
+      lastErr = e;
+      // Un refus d'autorisation ne s'arrangera pas en baissant la qualité.
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'TypeError')) throw e;
+    }
+  }
+  throw lastErr || new Error('getUserMedia a échoué');
+}
+
+/* ================================================================
+   Objectifs
+   ================================================================ */
+function classify(label) {
+  const l = (label || '').toLowerCase();
+  if (/front|avant|facetime/.test(l)) return null;
+  if (/triple/.test(l)) return 'triple';
+  if (/dual wide|double grand|grand[- ]angle double/.test(l)) return 'dualwide';
+  if (/dual|double/.test(l)) return 'dual';
+  if (/ultra/.test(l)) return 'ultra';
+  if (/tele|télé/.test(l)) return 'tele';
+  return 'wide';
+}
+function newLens(deviceId, label, role) {
+  return { deviceId, label: label || 'Caméra', role, k: ROLE_BASE[role], caps: null, known: false, failed: false };
+}
+async function buildLenses() {
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
+  const out = [];
+  for (const d of devs) {
+    if (!d.deviceId) continue;
+    const role = classify(d.label);
+    if (role) out.push(newLens(d.deviceId, d.label, role));
+  }
+  S.lenses = out;
+}
+function readCaps(l, track) {
+  let c = {};
+  try { c = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  const z = c && c.zoom;
+  if (z && typeof z.min === 'number' && typeof z.max === 'number' && z.max > z.min) {
+    l.caps = { min: z.min, max: z.max, step: z.step || 0 };
+    // Sur les caméras virtuelles (Triple / Double grand-angle), iOS met zoom = 1 sur l'ultra grand-angle :
+    // on affiche alors 0,5× pour zoom natif 1. Si WebKit expose déjà une plage < 1, on la prend telle quelle.
+    l.k = z.min < 1 ? 1 : ROLE_BASE[l.role];
+  } else {
+    l.caps = null;
+    l.k = MULTI.has(l.role) ? 1 : ROLE_BASE[l.role];
+  }
+  l.known = true;
+}
+function lensRange(l) {
+  if (!l) return [1, 1];
+  if (l.known) {
+    if (l.caps) return [l.caps.min * l.k, Math.min(l.caps.max * l.k, ZMAX)];
+    return [l.k, l.k * DIG_MAX];
+  }
+  return ROLE_ASSUME[l.role] || [1, DIG_MAX];
+}
+const usable = (l) => !l.failed && !(l.known && !l.caps && MULTI.has(l.role));
+// Peut-on changer d'objectif maintenant ? Pas pendant un enregistrement direct (MediaRecorder s'arrêterait).
+const switchable = () => S.camChoice === 'auto' && !(S.recording && !S.useCanvas);
+function rangeOf(list) {
+  let a = Infinity, b = 0;
+  for (const l of list) { const [x, y] = lensRange(l); a = Math.min(a, x); b = Math.max(b, y); }
+  return a === Infinity ? [1, 1] : [a, b];
+}
+const globalRange = () => rangeOf(switchable() ? S.lenses.filter(usable) : [S.lens]);
+function pickLens(Z) {
+  const cur = S.lens;
+  const inR = (l) => { const [a, b] = lensRange(l); return Z >= a - 1e-3 && Z <= b + 1e-3; };
+  const cands = S.lenses.filter(l => usable(l) && inR(l));
+  if (!cands.length) return null;
+  // Une caméra multi-objectifs avec zoom matériel gère elle-même le passage d'un objectif à l'autre : on y reste.
+  if (cur && cur.caps && inR(cur) && (MULTI.has(cur.role) ||
+      !cands.some(l => l !== cur && l.k > cur.k && l.k <= Z + 1e-3))) return cur;
+  const multi = cands.filter(l => MULTI.has(l.role))
+    .sort((x, y) => ROLE_ORDER.indexOf(x.role) - ROLE_ORDER.indexOf(y.role));
+  if (multi.length) return multi[0];
+  // Sinon : l'objectif à la plus longue focale ≤ Z (meilleure qualité optique), en gardant l'actuel à égalité.
+  return cands.slice().sort((x, y) => {
+    const ax = x.k <= Z + 1e-3, ay = y.k <= Z + 1e-3;
+    if (ax !== ay) return ax ? -1 : 1;
+    const d = ax ? y.k - x.k : x.k - y.k;
+    return d || (x === cur ? -1 : y === cur ? 1 : 0);
+  })[0];
+}
+
+/* ================================================================
+   Piste vidéo courante
+   ================================================================ */
+async function useVideoTrack(track, lens, base, rung) {
+  S.videoTrack = track;
+  S.lens = lens;
+  S.baseVideo = base || {};
+  if (rung) S.rung = rung;
+  if (!S.lenses.includes(lens)) S.lenses.push(lens);
+  readCaps(lens, track);
+  track.onended = onTrackEnded;
+  preview.srcObject = new MediaStream([track]);
+  preview.muted = true;
+  try { await preview.play(); } catch (e) {}
+  startFpsMeter();
+  updateInfo();
+}
+
+async function switchLens(l, Z, quiet) {
+  if (S.switching) return;
+  S.switching = true;
+  renderZoomUI();
+  const old = S.videoTrack, oldLens = S.lens;
+  if (!quiet && oldLens && l !== oldLens) toast('Objectif : ' + ROLE_NAME[l.role], 1400);
+  try {
+    if (old) { old.onended = null; try { old.stop(); } catch (e) {} }
+    const zn = (l.known && l.caps) ? clamp(Z / l.k, l.caps.min, l.caps.max) : null;
+    const r = await acquire(l.deviceId, false, S.qualityKey, zn);
+    await useVideoTrack(r.stream.getVideoTracks()[0], l, r.base, r.rung);
+    const [a, b] = lensRange(l);
+    applyZoomToLens(clamp(Z, a, b));
+  } catch (e) {
+    console.warn(e);
+    if (l !== oldLens) l.failed = true;
+    toast('Impossible d’ouvrir cet objectif');
+    try {
+      const r = await acquire(oldLens ? oldLens.deviceId : null, false, S.qualityKey);
+      await useVideoTrack(r.stream.getVideoTracks()[0], oldLens || newLens('', '', 'other'), r.base, r.rung);
+      const [a, b] = lensRange(S.lens);
+      applyZoomToLens(clamp(S.zoom, a, b));
+    } catch (e2) { showStart(errMsg(e2)); }
+  } finally {
+    S.switching = false;
+    renderZoomUI();
+    refreshSettings();
+  }
+}
+
+function onTrackEnded() {
+  if (S.switching) return;
+  if (S.recording) stopRecording();
+  if (!document.hidden) restartCamera();
+}
+
+async function restartCamera() {
+  if (S.switching || !S.started) return;
+  S.switching = true;
+  const Z = S.zoom, lens = S.lens;
+  try {
+    try { S.audioTrack && S.audioTrack.stop(); } catch (e) {}
+    try { if (S.videoTrack) { S.videoTrack.onended = null; S.videoTrack.stop(); } } catch (e) {}
+    let r;
+    try { r = await acquire(lens ? lens.deviceId : null, !S.noAudio, S.qualityKey); }
+    catch (e) { if (S.noAudio) throw e; r = await acquire(lens ? lens.deviceId : null, false, S.qualityKey); S.noAudio = true; }
+    S.audioTrack = r.stream.getAudioTracks()[0] || null;
+    await useVideoTrack(r.stream.getVideoTracks()[0], lens, r.base, r.rung);
+    const [a, b] = lensRange(S.lens);
+    applyZoomToLens(clamp(Z, a, b));   // le zoom est conservé après la relance
+  } catch (e) {
+    showStart(errMsg(e) + '\n\nLa caméra s’est arrêtée. Touchez « Activer la caméra » pour la relancer.');
+  } finally {
+    S.switching = false;
+    renderZoomUI();
+  }
+}
+
+/* ================================================================
+   Zoom
+   ================================================================ */
+// File d'attente : une seule applyConstraints à la fois, on n'envoie que la dernière valeur demandée.
+let zQueue = null, zBusy = false;
+function pushHwZoom(native) {
+  zQueue = { native, track: S.videoTrack };
+  if (zBusy) return;
+  zBusy = true;
+  (async () => {
+    while (zQueue) {
+      const { native: z, track } = zQueue; zQueue = null;
+      if (!track || track.readyState !== 'live') continue;
+      try {
+        // On renvoie aussi résolution/fréquence : applyConstraints remplace TOUTES les contraintes.
+        await track.applyConstraints(Object.assign({}, S.baseVideo, { advanced: [{ zoom: z }] }));
+      } catch (e) {
+        try { await track.applyConstraints({ advanced: [{ zoom: z }] }); } catch (e2) { console.warn('zoom', e2); }
+      }
+    }
+    zBusy = false;
+  })();
+}
+
+function applyZoomToLens(Z) {
+  const l = S.lens;
+  if (!l) return;
+  S.zoom = Z;
+  if (l.caps) {
+    let n = clamp(Z / l.k, l.caps.min, l.caps.max);
+    if (l.caps.step) n = clamp(Math.round(n / l.caps.step) * l.caps.step, l.caps.min, l.caps.max);
+    pushHwZoom(n);
+    S.digital = 1;
+  } else {
+    S.digital = clamp(Z / l.k, 1, DIG_MAX);
+  }
+  preview.style.transform = (!l.caps && S.digital > 1.001) ? `scale(${S.digital})` : '';
+  renderZoomUI();
+}
+
+let animId = 0;
+function animateZoomTo(target) {
+  cancelAnimationFrame(animId);
+  const from = S.zoom, t0 = performance.now(), D = 240;
+  if (Math.abs(from - target) < 1e-3) { applyZoomToLens(target); return; }
+  const step = (t) => {
+    const p = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    applyZoomToLens(from * Math.pow(target / from, e));
+    if (p < 1) animId = requestAnimationFrame(step);
+  };
+  animId = requestAnimationFrame(step);
+}
+
+function requestZoom(Z, { animate = false, allowSwitch = true } = {}) {
+  if (!S.lens || S.switching) return;
+  const [ga, gb] = globalRange();
+  const want = Z;
+  Z = clamp(Z, ga, gb);
+  if (allowSwitch && switchable()) {
+    const l = pickLens(Z);
+    if (l && l !== S.lens) { cancelAnimationFrame(animId); switchLens(l, Z); return; }
+  }
+  const [a, b] = lensRange(S.lens);
+  if (S.recording && !S.useCanvas && S.camChoice === 'auto') {
+    const [aa, bb] = rangeOf(S.lenses.filter(usable));
+    if ((want < a - 0.02 && aa < a - 0.02) || (want > b + 0.02 && bb > b + 0.02))
+      toast('Changement d’objectif impossible pendant l’enregistrement');
+  }
+  Z = clamp(Z, a, b);
+  if (animate) animateZoomTo(Z);
+  else { cancelAnimationFrame(animId); applyZoomToLens(Z); }
+}
+
+let presetKey = '';
+function renderZoomUI() {
+  if (!S.lens) { E.zoomRow.innerHTML = ''; presetKey = ''; return; }
+  const [a, b] = globalRange();
+  let ps = PRESETS.filter(p => p >= a - 0.02 && p <= b + 0.02);
+  if (!ps.length) ps = [Math.round(a * 10) / 10];
+  const key = ps.join(',');
+  if (key !== presetKey) {
+    presetKey = key;
+    E.zoomRow.innerHTML = '';
+    for (const p of ps) {
+      const btn = document.createElement('button');
+      btn.className = 'zb'; btn.dataset.z = String(p);
+      btn.setAttribute('aria-label', 'Zoom ' + fmtZoom(p));
+      E.zoomRow.appendChild(btn);
+    }
+  }
+  let active = ps[0];
+  for (const p of ps) if (S.zoom >= p - 0.02) active = p;
+  for (const btn of E.zoomRow.children) {
+    const p = +btn.dataset.z, on = p === active;
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? fmtZoom(S.zoom) : fmtZoom(p).replace('×', '');
+    btn.disabled = S.switching;
+  }
+  E.hud.textContent = fmtZoom(S.zoom);
+  updateWarn();
+}
+
+function updateWarn() {
+  const digital = S.lens && !S.lens.caps;
+  const recCanvas = S.recording && S.useCanvas;
+  const show = digital && (S.digital > 1.01 || recCanvas);
+  E.warn.classList.toggle('hidden', !show);
+  if (show) E.warn.textContent = recCanvas
+    ? '⚠︎ Zoom numérique : la vidéo est recadrée et réencodée via un canvas (qualité réduite, 1080p max)'
+    : '⚠︎ Zoom numérique (recadrage) : qualité réduite';
+}
+
+/* --- Pincement sur l'aperçu --- */
+const stage = $('#stage');
+let pinch = null;
+const tdist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+stage.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2 && S.lens && !S.switching) {
+    e.preventDefault();
+    cancelAnimationFrame(animId);
+    pinch = { d0: Math.max(10, tdist(e.touches)), z0: S.zoom, want: S.zoom };
+    E.hud.classList.remove('hidden');
+  }
+}, { passive: false });
+stage.addEventListener('touchmove', (e) => {
+  if (!pinch || e.touches.length < 2) return;
+  e.preventDefault();
+  pinch.want = pinch.z0 * tdist(e.touches) / pinch.d0;
+  const [a, b] = lensRange(S.lens);
+  applyZoomToLens(clamp(pinch.want, a, b));
+}, { passive: false });
+const endPinch = (e) => {
+  if (!pinch || e.touches.length >= 2) return;
+  const want = pinch.want; pinch = null;
+  E.hud.classList.add('hidden');
+  requestZoom(want, { allowSwitch: true });  // change d'objectif à la fin du geste si nécessaire
+};
+stage.addEventListener('touchend', endPinch);
+stage.addEventListener('touchcancel', endPinch);
+// Empêche le zoom de la page par Safari.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('gesturechange', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault());
+
+/* --- Glisser sur la rangée de boutons pour un réglage fin --- */
+let drag = null, suppressClick = false;
+E.zoomRow.addEventListener('pointerdown', (e) => {
+  if (!S.lens || S.switching) return;
+  drag = { x: e.clientX, z0: S.zoom, want: S.zoom, moved: false, id: e.pointerId };
+});
+E.zoomRow.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (!drag.moved && Math.abs(dx) > 8) {
+    drag.moved = true;
+    cancelAnimationFrame(animId);
+    try { E.zoomRow.setPointerCapture(drag.id); } catch (err) {}
+    E.hud.classList.remove('hidden');
+  }
+  if (drag.moved) {
+    drag.want = drag.z0 * Math.pow(2, -dx / 110);   // ~110 px vers la gauche = ×2
+    const [a, b] = lensRange(S.lens);
+    applyZoomToLens(clamp(drag.want, a, b));
+  }
+});
+const endDrag = () => {
+  if (!drag) return;
+  if (drag.moved) {
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 350);
+    E.hud.classList.add('hidden');
+    requestZoom(drag.want, { allowSwitch: true });
+  }
+  drag = null;
+};
+E.zoomRow.addEventListener('pointerup', endDrag);
+E.zoomRow.addEventListener('pointercancel', endDrag);
+E.zoomRow.addEventListener('click', (e) => {
+  const btn = e.target.closest('.zb');
+  if (!btn || suppressClick) return;
+  requestZoom(+btn.dataset.z, { animate: true, allowSwitch: true });
+});
+
+/* ================================================================
+   Infos résolution / fps
+   ================================================================ */
+function startFpsMeter() {
+  const gen = ++S.fpsGen;
+  S.measuredFps = 0;
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+  let n = 0, t0 = performance.now();
+  const cb = () => {
+    if (gen !== S.fpsGen) return;
+    n++;
+    const t = performance.now();
+    if (t - t0 >= 1000) { S.measuredFps = Math.round(n * 1000 / (t - t0)); n = 0; t0 = t; updateInfo(); }
+    preview.requestVideoFrameCallback(cb);
+  };
+  preview.requestVideoFrameCallback(cb);
+}
+function updateInfo() {
+  const t = S.videoTrack;
+  if (!t) return;
+  let s = {};
+  try { s = t.getSettings() || {}; } catch (e) {}
+  const fps = s.frameRate ? Math.round(s.frameRate) : '?';
+  const meas = S.measuredFps ? ` (mesuré ${S.measuredFps})` : '';
+  const mode = S.lens && S.lens.caps ? 'zoom matériel' : 'zoom numérique';
+  E.info.innerHTML = `<b>${s.width || '?'}×${s.height || '?'} · ${fps} i/s</b>${meas}<br>` +
+    `${S.lens ? ROLE_NAME[S.lens.role] : ''} · ${mode}${S.noAudio ? ' · sans son' : ''}`;
+}
+setInterval(() => { if (S.videoTrack && !document.hidden) updateInfo(); }, 2000);
+
+/* ================================================================
+   Démarrage
+   ================================================================ */
+function errMsg(e) {
+  const n = (e && e.name) || '';
+  switch (n) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Accès à la caméra refusé.\n\nPour l’autoriser : touche « aA » (ou l’icône à gauche de l’adresse) › Réglages du site web › Caméra et Microphone › Autoriser, puis recharge la page.\nVérifie aussi Réglages › Apps › Safari › Caméra / Microphone, et Temps d’écran › Restrictions.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'Aucune caméra arrière compatible n’a été trouvée.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'La caméra est déjà utilisée (appel, FaceTime, autre app ou autre onglet). Ferme-la puis réessaie.';
+    default:
+      return `Impossible d’ouvrir la caméra (${n || 'erreur'}${e && e.message ? ' : ' + e.message : ''}).`;
+  }
+}
+function httpsMsg() {
+  return `Cette page n’est pas servie en HTTPS (adresse actuelle : ${location.protocol}//${location.host || 'fichier local'}).\n\n` +
+    'Safari n’autorise la caméra et le micro que sur une page sécurisée https://. Ouvre la page via une adresse https:// (tunnel ou hébergement statique).';
+}
+function showStart(msg) {
+  E.start.classList.remove('hidden');
+  E.startBtn.disabled = false;
+  E.startBtn.textContent = S.started ? 'Relancer la caméra' : 'Activer la caméra';
+  if (msg) { E.err.textContent = msg; E.err.classList.remove('hidden'); }
+  else E.err.classList.add('hidden');
+}
+
+async function start() {
+  E.err.classList.add('hidden');
+  if (!window.isSecureContext) return showStart(httpsMsg());
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return showStart('Ce navigateur ne donne pas accès à la caméra. Ouvre la page directement dans Safari (pas dans l’aperçu d’une autre app).');
+  E.startBtn.disabled = true;
+  E.startBtn.textContent = 'Ouverture…';
+  const prevZoom = S.started ? S.zoom : 1;
+  try {
+    // Ferme une éventuelle session précédente.
+    try { S.videoTrack && (S.videoTrack.onended = null, S.videoTrack.stop()); } catch (e) {}
+    try { S.audioTrack && S.audioTrack.stop(); } catch (e) {}
+    S.switching = true;
+    let r;
+    try { r = await acquire(null, true, S.qualityKey); S.noAudio = false; }
+    catch (e) {
+      if (e && e.name === 'NotAllowedError') {
+        // Peut-être seulement le micro refusé : on retente sans son.
+        try { r = await acquire(null, false, S.qualityKey); S.noAudio = true; toast('Micro refusé : les vidéos seront sans son', 3500); }
+        catch (e2) { throw e; }
+      } else throw e;
+    }
+    S.audioTrack = r.stream.getAudioTracks()[0] || null;
+    const vt = r.stream.getVideoTracks()[0];
+    await buildLenses();   // les noms des caméras ne sont visibles qu'après autorisation
+    let curId = '';
+    try { curId = vt.getSettings().deviceId || ''; } catch (e) {}
+    let cur = S.lenses.find(l => l.deviceId === curId);
+    if (!cur) { cur = newLens(curId, vt.label, classify(vt.label) || 'other'); S.lenses.push(cur); }
+    await useVideoTrack(vt, cur, r.base, r.rung);
+    S.started = true;
+    S.switching = false;
+
+    // Préférence : caméra arrière multi-objectifs avec zoom matériel (permet 0,5× → télé dans une seule piste).
+    if (S.camChoice === 'auto' && !(cur.caps && MULTI.has(cur.role))) {
+      const multi = S.lenses.filter(l => MULTI.has(l.role) && l !== cur)
+        .sort((x, y) => ROLE_ORDER.indexOf(x.role) - ROLE_ORDER.indexOf(y.role))[0];
+      if (multi) {
+        await switchLens(multi, prevZoom, true);
+        if (S.lens === multi && !multi.caps) await switchLens(cur, prevZoom, true);  // pas de zoom matériel : on revient
+      }
+    }
+    E.start.classList.add('hidden');
+    const [a, b] = lensRange(S.lens);
+    applyZoomToLens(clamp(prevZoom, a, b));
+    if (prevZoom < a - 0.01 || prevZoom > b + 0.01) requestZoom(prevZoom, { allowSwitch: true });
+    refreshSettings();
+    toast('Pincez pour zoomer · glissez la rangée de zoom pour un réglage fin', 3200);
+  } catch (e) {
+    console.warn(e);
+    S.switching = false;
+    showStart(errMsg(e));
+  }
+}
+
+/* ================================================================
+   Enregistrement
+   ================================================================ */
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  for (const t of MIME_CANDIDATES) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {} }
+  return '';
+}
+function pickBitrate(w, h, fps) {
+  // ~0,16 bit/pixel/image : 1080p30 ≈ 10 Mb/s, 1080p60 ≈ 20, 4K30 ≈ 40, plafonné à 50 Mb/s.
+  return Math.round(clamp(w * h * Math.max(24, fps || 30) * 0.16, 6e6, 50e6));
+}
+
+const canvas = document.createElement('canvas');
+let ctx = null;
+function drawVideoTo(c, cw, ch, d) {
+  const vw = preview.videoWidth, vh = preview.videoHeight;
+  if (!vw || !vh || preview.readyState < 2) return false;
+  const s = Math.max(cw / vw, ch / vh) * d;
+  const sw = cw / s, sh = ch / s;
+  c.drawImage(preview, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, cw, ch);
+  return true;
+}
+function startCanvas() {
+  if (!canvas.captureStream) return null;
+  const vw = preview.videoWidth, vh = preview.videoHeight;
+  if (!vw || !vh) return null;
+  const sc = Math.min(1, 1920 / Math.max(vw, vh));   // limité à 1080p pour rester fluide
+  canvas.width = Math.round(vw * sc / 2) * 2;
+  canvas.height = Math.round(vh * sc / 2) * 2;
+  ctx = canvas.getContext('2d', { alpha: false });
+  let fr = 30;
+  try { fr = clamp(Math.round(S.videoTrack.getSettings().frameRate || 30), 15, 60); } catch (e) {}
+  S.canvasFps = fr;
+  S.drawing = true;
+  const loop = () => {
+    if (!S.drawing) return;
+    try { drawVideoTo(ctx, canvas.width, canvas.height, S.digital); } catch (e) {}
+    requestAnimationFrame(loop);
+  };
+  loop();
+  try { S.canvasStream = canvas.captureStream(fr); } catch (e) { S.drawing = false; return null; }
+  return new MediaStream(S.canvasStream.getVideoTracks());
+}
+function stopCanvas() {
+  S.drawing = false;
+  if (S.canvasStream) { S.canvasStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); S.canvasStream = null; }
+}
+function makeThumb() {
+  try {
+    const vw = preview.videoWidth, vh = preview.videoHeight;
+    if (!vw || !vh) return '';
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = Math.round(240 * vh / vw);
+    if (!drawVideoTo(c.getContext('2d'), c.width, c.height, S.digital)) return '';
+    return c.toDataURL('image/jpeg', 0.7);
+  } catch (e) { return ''; }
+}
+async function requestWake() { try { if (navigator.wakeLock) S.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function releaseWake() { try { S.wake && S.wake.release(); } catch (e) {} S.wake = null; }
+
+function startRecording() {
+  if (S.recording || S.switching || !S.videoTrack || S.recorder) return;
+  if (!window.MediaRecorder) { toast('L’enregistrement vidéo (MediaRecorder) n’est pas disponible ici'); return; }
+  if (S.videoTrack.readyState !== 'live') { restartCamera(); return; }
+  hideAfter();
+  const mime = pickMime();
+  // Zoom matériel -> on enregistre directement la piste caméra (qualité maximale).
+  // Sinon -> dernier recours : recadrage via canvas.captureStream() pour que le zoom reste actif pendant la prise.
+  S.useCanvas = !S.lens.caps;
+  let stream = null;
+  if (S.useCanvas) {
+    stream = startCanvas();
+    if (!stream) { S.useCanvas = false; toast('Zoom numérique figé pendant l’enregistrement (canvas indisponible)'); }
+  }
+  if (!stream) stream = new MediaStream([S.videoTrack]);
+  if (S.audioTrack && S.audioTrack.readyState === 'live') stream.addTrack(S.audioTrack);
+
+  let s = {};
+  try { s = S.videoTrack.getSettings() || {}; } catch (e) {}
+  const w = S.useCanvas ? canvas.width : (s.width || 1920);
+  const h = S.useCanvas ? canvas.height : (s.height || 1080);
+  const fps = S.useCanvas ? S.canvasFps : (s.frameRate || 30);
+  const opts = { videoBitsPerSecond: pickBitrate(w, h, fps), audioBitsPerSecond: 192000 };
+  if (mime) opts.mimeType = mime;
+  let r = null;
+  for (const o of [opts, mime ? { mimeType: mime } : {}, {}]) {
+    try { r = new MediaRecorder(stream, o); break; } catch (e) { console.warn(e); }
+  }
+  if (!r) { stopCanvas(); S.useCanvas = false; toast('Impossible de démarrer l’enregistrement'); return; }
+
+  S.recorder = r; S.chunks = [];
+  S.recMime = r.mimeType || mime || 'video/mp4';
+  S.recThumb = makeThumb();
+  r.ondataavailable = (e) => { if (e.data && e.data.size) S.chunks.push(e.data); };
+  r.onerror = (e) => { console.warn(e); toast('Erreur pendant l’enregistrement'); stopRecording(); };
+  r.onstop = finishRecording;
+  try { r.start(1000); }
+  catch (e) { console.warn(e); S.recorder = null; stopCanvas(); S.useCanvas = false; toast('Impossible de démarrer l’enregistrement'); return; }
+
+  S.recording = true;
+  S.recStart = performance.now();
+  E.rec.classList.add('rec');
+  E.rec.setAttribute('aria-label', 'Arrêter l’enregistrement');
+  E.timer.classList.remove('hidden');
+  E.timerText.textContent = '00:00';
+  S.timerId = setInterval(() => { E.timerText.textContent = fmtTime((performance.now() - S.recStart) / 1000); }, 250);
+  requestWake();
+  renderZoomUI();
+  refreshSettings();
+}
+
+function stopRecording() {
+  if (!S.recording) return;
+  S.recording = false;
+  S.recDuration = (performance.now() - S.recStart) / 1000;
+  clearInterval(S.timerId);
+  E.timer.classList.add('hidden');
+  E.rec.classList.remove('rec');
+  E.rec.setAttribute('aria-label', 'Démarrer l’enregistrement');
+  try {
+    if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop();
+    else finishRecording();
+  } catch (e) { finishRecording(); }
+}
+
+function finishRecording() {
+  const r = S.recorder;
+  if (!r) return;
+  S.recorder = null;
+  stopCanvas();
+  releaseWake();
+  S.useCanvas = false;
+  renderZoomUI();
+  refreshSettings();
+  const type = baseMime(S.recMime);
+  const blob = new Blob(S.chunks, { type });
+  S.chunks = [];
+  if (!blob.size) { toast('La vidéo est vide (enregistrement interrompu)'); return; }
+  const v = { id: 'v' + Date.now() + Math.random().toString(36).slice(2, 6), created: Date.now(),
+    duration: S.recDuration, size: blob.size, mime: type, favorite: false, thumb: S.recThumb, blob, persisted: false };
+  S.videos.unshift(v);
+  S.last = v;
+  updateLastUI();
+  showAfter(v);
+  if (S.keepAll) persist(v).then(renderGalleryIfOpen);
+}
+
+E.rec.addEventListener('click', () => { S.recording ? stopRecording() : startRecording(); });
+
+/* ================================================================
+   Stockage (IndexedDB) — tout est entouré de try/catch
+   ================================================================ */
+const DB_NAME = 'camera-web', STORE = 'videos';
+let dbPromise = null;
+function getDb() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      try {
+        if (!window.indexedDB) { reject(new Error('IndexedDB indisponible')); return; }
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => { try { req.result.createObjectStore(STORE, { keyPath: 'id' }); } catch (e) {} };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => reject(new Error('IndexedDB bloquée'));
+      } catch (e) { reject(e); }
+    });
+    dbPromise.catch(() => { dbPromise = null; });
+  }
+  return dbPromise;
+}
+async function idb(mode, fn) {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    let tx, req, result;
+    try { tx = db.transaction(STORE, mode); req = fn(tx.objectStore(STORE)); }
+    catch (e) { reject(e); return; }
+    if (req) req.onsuccess = () => { result = req.result; };
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Transaction annulée'));
+  });
+}
+const isQuota = (e) => e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
+const toRecord = (v, blob, buf) => ({ id: v.id, created: v.created, duration: v.duration, size: v.size, mime: v.mime,
+  favorite: v.favorite, thumb: v.thumb, blob: blob || null, buf: buf || null });
+let persistAsked = false;
+async function persist(v) {
+  try {
+    await idb('readwrite', st => st.put(toRecord(v, v.blob)));
+    v.persisted = true;
+  } catch (e) {
+    console.warn('IDB blob', e);
+    if (isQuota(e)) { toast('Stockage plein : vidéo non conservée dans la page (pense à l’enregistrer dans Photos)', 4000); return false; }
+    try {   // certains Safari anciens refusent les Blob dans IndexedDB : on essaie en ArrayBuffer
+      const buf = await v.blob.arrayBuffer();
+      await idb('readwrite', st => st.put(toRecord(v, null, buf)));
+      v.persisted = true;
+    } catch (e2) {
+      console.warn('IDB buffer', e2);
+      toast(isQuota(e2) ? 'Stockage plein : vidéo non conservée dans la page' : 'Impossible de conserver la vidéo dans la page', 4000);
+      return false;
+    }
+  }
+  if (!persistAsked) {
+    persistAsked = true;
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  }
+  return true;
+}
+async function unpersist(v) {
+  try { await idb('readwrite', st => st.delete(v.id)); v.persisted = false; return true; }
+  catch (e) { console.warn(e); toast('Erreur de stockage lors de la suppression'); return false; }
+}
+async function loadVideos() {
+  try {
+    const all = await idb('readonly', st => st.getAll());
+    const list = (all || []).map(r => {
+      let blob = null;
+      try { blob = r.blob || (r.buf ? new Blob([r.buf], { type: r.mime || 'video/mp4' }) : null); } catch (e) {}
+      return { id: r.id, created: r.created, duration: r.duration || 0, size: r.size || (blob ? blob.size : 0),
+        mime: r.mime || 'video/mp4', favorite: !!r.favorite, thumb: r.thumb || '', blob, persisted: true };
+    }).filter(v => v.blob);
+    const known = new Set(S.videos.map(v => v.id));
+    S.videos = S.videos.concat(list.filter(v => !known.has(v.id))).sort((a, b) => b.created - a.created);
+    if (!S.last) S.last = S.videos[0] || null;
+  } catch (e) {
+    console.warn('Chargement IndexedDB impossible', e);
+  }
+  updateLastUI();
+  renderGalleryIfOpen();
+}
+
+/* ================================================================
+   Partage / Photos / favoris
+   ================================================================ */
+function fileFor(v) {
+  const webm = /webm/.test(v.mime);
+  const d = new Date(v.created), p = (n) => String(n).padStart(2, '0');
+  const name = `video-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${webm ? 'webm' : 'mp4'}`;
+  return new File([v.blob], name, { type: webm ? 'video/webm' : 'video/mp4', lastModified: v.created });
+}
+function download(v) {
+  const f = fileFor(v);
+  const a = document.createElement('a');
+  a.href = urlOf(v); a.download = f.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Téléchargement lancé (dossier Téléchargements de l’app Fichiers)');
+}
+// Doit être appelé directement dans le geste de l'utilisateur (pas d'await avant navigator.share).
+function shareVideo(v) {
+  let file;
+  try { file = fileFor(v); } catch (e) { download(v); return; }
+  let can = !!navigator.share;
+  try { if (can && navigator.canShare) can = navigator.canShare({ files: [file] }); } catch (e) { can = false; }
+  if (!can) { download(v); return; }
+  navigator.share({ files: [file] }).then(
+    () => {},
+    (e) => { if (!e || e.name !== 'AbortError') { console.warn(e); toast('Partage impossible, téléchargement à la place'); download(v); } }
+  );
+}
+function urlOf(v) { if (!v.url) v.url = URL.createObjectURL(v.blob); return v.url; }
+
+async function toggleFav(v) {
+  if (!v) return;
+  v.favorite = !v.favorite;
+  updateFavUI();
+  toast(v.favorite ? '★ Ajoutée aux favoris (dans cette page)' : 'Retirée des favoris', 1600);
+  if (v.favorite || S.keepAll) await persist(v);
+  else if (v.persisted) await unpersist(v);
+  renderGalleryIfOpen();
+}
+async function deleteVideo(v) {
+  if (!v || !confirm('Supprimer définitivement cette vidéo de la page ?\n(Une copie déjà enregistrée dans Photos n’est pas touchée.)')) return;
+  if (v.persisted && !(await unpersist(v))) return;
+  try { v.url && URL.revokeObjectURL(v.url); } catch (e) {}
+  S.videos = S.videos.filter(x => x !== v);
+  if (S.last === v) { S.last = S.videos[0] || null; hideAfter(); }
+  if (S.playing === v) closePanel('player');
+  updateLastUI();
+  renderGalleryIfOpen();
+}
+
+/* ================================================================
+   Interface : dernière vidéo, carte, galerie, lecteur, réglages
+   ================================================================ */
+function updateFavUI() {
+  const lastFav = !!(S.last && S.last.favorite);
+  E.fav.disabled = !S.last;
+  E.fav.classList.toggle('on', lastFav);
+  E.afterFav.classList.toggle('on', lastFav);
+  E.afterFav.textContent = lastFav ? '★ Favori' : '☆ Favori';
+  if (S.playing) { E.pFav.classList.toggle('on', S.playing.favorite); E.pFav.textContent = S.playing.favorite ? '★ Favori' : '☆ Favori'; }
+}
+function updateLastUI() {
+  const v = S.last;
+  E.gallery.innerHTML = v && v.thumb
+    ? `<img alt="" src="${v.thumb}"><small>Galerie</small>`
+    : '<span>▦</span><small>Galerie</small>';
+  updateFavUI();
+}
+function showAfter(v) {
+  E.afterThumb.src = v.thumb || '';
+  E.afterInfo.textContent = `${fmtTime(v.duration)} · ${fmtSize(v.size)} · ${v.mime.replace('video/', '').toUpperCase()}`;
+  E.after.classList.remove('hidden');
+  updateFavUI();
+}
+function hideAfter() { E.after.classList.add('hidden'); }
+$('#afterClose').addEventListener('click', hideAfter);
+$('#afterShare').addEventListener('click', () => S.last && shareVideo(S.last));
+$('#afterFav').addEventListener('click', () => toggleFav(S.last));
+$('#afterPlay').addEventListener('click', () => S.last && openPlayer(S.last));
+E.fav.addEventListener('click', () => toggleFav(S.last));
+
+function openPanel(id) {
+  for (const p of ['gallery', 'player', 'settings']) if (p !== id && !(id === 'player' && p === 'gallery')) $('#' + p).classList.add('hidden');
+  $('#' + id).classList.remove('hidden');
+}
+function closePanel(id) {
+  $('#' + id).classList.add('hidden');
+  if (id === 'player') { try { E.playerVideo.pause(); E.playerVideo.removeAttribute('src'); E.playerVideo.load(); } catch (e) {} S.playing = null; }
+}
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
+
+function renderGalleryIfOpen() { if (!$('#gallery').classList.contains('hidden')) renderGallery(); }
+function renderGallery() {
+  const favOnly = E.favOnly.checked;
+  const list = S.videos.filter(v => !favOnly || v.favorite);
+  E.grid.innerHTML = '';
+  if (!list.length) {
+    E.grid.innerHTML = `<p class="empty">${favOnly ? 'Aucune vidéo favorite.' : 'Aucune vidéo pour l’instant.'}</p>`;
+    return;
+  }
+  for (const v of list) {
+    const card = document.createElement('div');
+    card.className = 'card'; card.dataset.id = v.id;
+    card.innerHTML =
+      `<button class="thumb" data-a="play" aria-label="Lire">▶︎<span class="dur">${fmtTime(v.duration)}</span>${v.favorite ? '<span class="star">★</span>' : ''}</button>` +
+      `<div class="meta">${fmtDate(v.created)} · ${fmtSize(v.size)}${v.persisted ? '' : ' · <i>non conservée</i>'}</div>` +
+      `<div class="acts"><button data-a="share" aria-label="Enregistrer dans Photos">⬇︎</button>` +
+      `<button data-a="fav" class="${v.favorite ? 'on' : ''}" aria-label="Favori">${v.favorite ? '★' : '☆'}</button>` +
+      `<button data-a="del" aria-label="Supprimer">🗑</button></div>`;
+    if (v.thumb) card.querySelector('.thumb').style.backgroundImage = `url("${v.thumb}")`;
+    E.grid.appendChild(card);
+  }
+}
+E.grid.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]');
+  const card = e.target.closest('[data-id]');
+  if (!b || !card) return;
+  const v = S.videos.find(x => x.id === card.dataset.id);
+  if (!v) return;
+  const a = b.dataset.a;
+  if (a === 'play') openPlayer(v);
+  else if (a === 'share') shareVideo(v);
+  else if (a === 'fav') toggleFav(v);
+  else if (a === 'del') deleteVideo(v);
+});
+E.favOnly.addEventListener('change', renderGallery);
+function openGallery() { if (S.recording) return; renderGallery(); openPanel('gallery'); }
+E.gallery.addEventListener('click', openGallery);
+$('#btnStartGallery').addEventListener('click', openGallery);
+
+function openPlayer(v) {
+  S.playing = v;
+  $('#playerTitle').textContent = fmtDate(v.created);
+  E.playerVideo.src = urlOf(v);
+  openPanel('player');
+  updateFavUI();
+  try { E.playerVideo.play().catch(() => {}); } catch (e) {}
+}
+$('#pShare').addEventListener('click', () => S.playing && shareVideo(S.playing));
+$('#pFav').addEventListener('click', () => toggleFav(S.playing));
+$('#pDel').addEventListener('click', () => deleteVideo(S.playing));
+
+/* --- Réglages --- */
+function refreshSettings() {
+  E.selQuality.value = S.qualityKey;
+  const opts = ['<option value="auto">Automatique (multi-objectifs si disponible)</option>']
+    .concat(S.lenses.map(l => `<option value="${l.deviceId.replace(/"/g, '&quot;')}">${ROLE_NAME[l.role]} — ${l.label.replace(/</g, '&lt;')}${l.failed ? ' (échec)' : ''}</option>`));
+  E.selCam.innerHTML = opts.join('');
+  E.selCam.value = S.camChoice;
+  const lock = S.recording || S.switching || !S.started;
+  E.selQuality.disabled = lock; E.selCam.disabled = lock;
+  E.settingsLock.textContent = S.recording ? 'Arrête l’enregistrement pour changer ces réglages.' : (!S.started ? 'Active d’abord la caméra.' : '');
+  E.keepAll.checked = S.keepAll;
+}
+function refreshDiag() {
+  let s = {}, c = {};
+  try { s = S.videoTrack ? S.videoTrack.getSettings() : {}; } catch (e) {}
+  try { c = S.videoTrack && S.videoTrack.getCapabilities ? S.videoTrack.getCapabilities() : {}; } catch (e) {}
+  const support = {};
+  try { for (const t of MIME_CANDIDATES) support[t] = !!(window.MediaRecorder && MediaRecorder.isTypeSupported(t)); } catch (e) {}
+  E.diag.textContent = JSON.stringify({
+    navigateur: navigator.userAgent,
+    objectif: S.lens && { nom: S.lens.label, role: S.lens.role, facteurAffichéPourZoom1: S.lens.k, zoomMatériel: S.lens.caps },
+    zoomAffiché: Math.round(S.zoom * 100) / 100, recadrageNumérique: Math.round(S.digital * 100) / 100,
+    palierDemandé: S.rung, réglagesObtenus: s, capacités: c,
+    objectifsDétectés: S.lenses.map(l => `${l.role} : ${l.label}`),
+    formatEnregistrement: pickMime(), formatsSupportés: support,
+  }, null, 2);
+  E.storageInfo.textContent = '';
+  try {
+    navigator.storage && navigator.storage.estimate && navigator.storage.estimate().then(est => {
+      E.storageInfo.textContent = `Stockage de la page : ${fmtSize(est.usage || 0)} utilisés sur ${fmtSize(est.quota || 0)} disponibles. ` +
+        `${S.videos.filter(v => v.persisted).length} vidéo(s) conservée(s).`;
+    }).catch(() => {});
+  } catch (e) {}
+}
+$('#btnSettings').addEventListener('click', () => { refreshSettings(); refreshDiag(); openPanel('settings'); });
+$('#diagBox').addEventListener('toggle', refreshDiag);
+E.selQuality.addEventListener('change', async () => {
+  if (S.recording || !S.lens) return;
+  S.qualityKey = E.selQuality.value;
+  saveSettings();
+  await switchLens(S.lens, S.zoom, true);   // réouvre la caméra ; le zoom est réappliqué
+  let s = {};
+  try { s = S.videoTrack.getSettings(); } catch (e) {}
+  toast(`Obtenu : ${s.width || '?'}×${s.height || '?'} · ${s.frameRate ? Math.round(s.frameRate) : '?'} i/s`);
+  refreshDiag();
+});
+E.selCam.addEventListener('change', async () => {
+  if (S.recording) return;
+  S.camChoice = E.selCam.value;
+  if (S.camChoice === 'auto') requestZoom(S.zoom, { allowSwitch: true });
+  else {
+    const l = S.lenses.find(x => x.deviceId === S.camChoice);
+    if (l && l !== S.lens) await switchLens(l, S.zoom);
+    else renderZoomUI();
+  }
+  refreshDiag();
+});
+E.keepAll.addEventListener('change', async () => {
+  S.keepAll = E.keepAll.checked;
+  saveSettings();
+  if (S.keepAll) for (const v of S.videos) if (!v.persisted) await persist(v);
+  refreshDiag();
+});
+
+/* ================================================================
+   Cycle de vie
+   ================================================================ */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (S.recording) stopRecording();   // iOS coupe la caméra en arrière-plan : on finalise proprement
+  } else if (S.started && S.videoTrack && S.videoTrack.readyState === 'ended') {
+    restartCamera();
+  }
+});
+E.startBtn.addEventListener('click', start);
+
+if (!window.isSecureContext) showStart(httpsMsg());
+loadVideos();
+})();
+</script>
+</body>
+</html>
