@@ -16,16 +16,17 @@ enum PhotosSaver {
     static func save(_ url: URL, favorite: Bool) async throws -> String? {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else { throw Failure.denied }
-        var localId: String?
+        final class Box: @unchecked Sendable { var id: String? }
+        let box = Box()
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             let options = PHAssetResourceCreationOptions()
             options.shouldMoveFile = false
             request.addResource(with: .video, fileURL: url, options: options)
             request.isFavorite = favorite
-            localId = request.placeholderForCreatedAsset?.localIdentifier
+            box.id = request.placeholderForCreatedAsset?.localIdentifier
         }
-        return localId
+        return box.id
     }
 
     /// Met ou retire le ♡ Favori de la copie dans Photos.
