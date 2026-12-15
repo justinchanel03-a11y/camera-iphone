@@ -1,0 +1,6 @@
+ios/build/
+ios/Camera4K.xcodeproj/
+ios/Camera4K/Info.plist
+ios/Payload/
+ios/*.ipa
+ios/build.log

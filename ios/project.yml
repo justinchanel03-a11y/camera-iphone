@@ -1,0 +1,43 @@
+name: Camera4K
+options:
+  bundleIdPrefix: com.camera4k
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Camera4K:
+    type: application
+    platform: iOS
+    sources:
+      - path: Camera4K
+        excludes:
+          - Info.plist
+    info:
+      path: Camera4K/Info.plist
+      properties:
+        CFBundleDisplayName: "Caméra 4K"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSCameraUsageDescription: "Pour filmer des vidéos avec la caméra arrière."
+        NSMicrophoneUsageDescription: "Pour enregistrer le son de tes vidéos."
+        NSPhotoLibraryUsageDescription: "Pour enregistrer tes vidéos dans Photos et les marquer en favori."
+        NSPhotoLibraryAddUsageDescription: "Pour enregistrer tes vidéos dans Photos."
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.camera4k.app
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: NO
