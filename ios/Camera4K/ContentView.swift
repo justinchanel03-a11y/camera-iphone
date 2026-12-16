@@ -57,6 +57,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var pinchStart: CGFloat?
     @State private var alert: String?
+    @State private var confirmDelete = false
 
     private var quality: VideoQuality { VideoQuality(rawValue: qualityRaw) ?? .uhd60 }
 
@@ -226,8 +227,22 @@ struct ContentView: View {
                     Label("Autre", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .background(Color.blue.opacity(item.favorite ? 0.25 : 0.45), in: RoundedRectangle(cornerRadius: 12))
+                Button { confirmDelete = true } label: {
+                    Image(systemName: "trash").frame(width: 56, height: 50)
+                }
+                .background(Color.red.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundColor(.red)
+                .accessibilityLabel("Supprimer ce clip")
             }
             .font(.system(size: 17, weight: .semibold))
+            .confirmationDialog("Supprimer ce clip ?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Supprimer", role: .destructive) { deleteLast(item) }
+                Button("Annuler", role: .cancel) {}
+            } message: {
+                Text(item.photosAssetId != nil
+                     ? "Il sera aussi retiré de Photos (iOS te demandera de confirmer)."
+                     : "La vidéo sera définitivement supprimée.")
+            }
             Text(KDriveSettings.isConfigured ? "Range la vidéo et l’envoie dans le dossier kDrive correspondant."
                  : "Range la vidéo (configure kDrive dans Réglages pour l’envoi automatique).")
                 .font(.caption2).foregroundColor(.secondary)
@@ -257,6 +272,19 @@ struct ContentView: View {
             if !autoPhotos, let err = await VideoActions.saveToPhotos(id, library: library) { alert = err }
             if KDriveSettings.isConfigured, library.item(id)?.uploadedTo == nil {
                 uploader.enqueue([id], library: library)
+            }
+        }
+    }
+
+    private func deleteLast(_ item: VideoItem) {
+        withAnimation { showAfter = false }
+        uploader.cancel(item.id)
+        library.delete([item.id])
+        lastId = nil
+        if let assetId = item.photosAssetId {
+            Task {
+                do { try await PhotosSaver.delete(assetId) }
+                catch { alert = "Clip supprimé de l’app, mais pas de Photos : \(error.localizedDescription)" }
             }
         }
     }

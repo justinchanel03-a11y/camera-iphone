@@ -39,6 +39,15 @@ final class UploadManager: ObservableObject {
         if !running { Task { await run(library) } }
     }
 
+    /// Retire une vidéo de la file d'attente (si son envoi n'a pas encore commencé).
+    func cancel(_ id: UUID) {
+        if let i = queue.firstIndex(of: id) {
+            queue.remove(at: i)
+            progress[id] = nil
+        }
+        errors[id] = nil
+    }
+
     private func run(_ library: VideoLibrary) async {
         running = true
         UIApplication.shared.isIdleTimerDisabled = true

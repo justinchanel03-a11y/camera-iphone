@@ -38,6 +38,17 @@ enum PhotosSaver {
             PHAssetChangeRequest(for: asset).isFavorite = favorite
         }
     }
+
+    /// Supprime la copie dans Photos (iOS demande lui-même confirmation ; elle va dans « Supprimés récemment »).
+    static func delete(_ assetId: String) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        guard status == .authorized || status == .limited else { throw Failure.denied }
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
+        guard assets.count > 0 else { return }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetChangeRequest.deleteAssets(assets)
+        }
+    }
 }
 
 // MARK: - Trousseau (le jeton kDrive n'est jamais stocké en clair)
