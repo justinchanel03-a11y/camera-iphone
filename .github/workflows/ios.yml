@@ -11,16 +11,35 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    # Les Mac de GitHub sont parfois saturés : on tente plusieurs types en parallèle,
+    # le premier qui démarre publie l'app, les autres s'arrêtent tout seuls.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
     steps:
+      - name: Déjà publiée par un autre Mac ?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view app-latest -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -q "${GITHUB_SHA::7}"; then
+            echo "Cette version est déjà publiée."; echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.check.outputs.done != 'true'
 
       - name: Générer le projet Xcode
+        if: steps.check.outputs.done != 'true'
         run: |
           brew install xcodegen
           cd ios && xcodegen generate
 
       - name: Compiler (sans signature)
+        if: steps.check.outputs.done != 'true'
         run: |
           cd ios
           xcodebuild -project Camera4K.xcodeproj -scheme Camera4K -configuration Release \
@@ -31,6 +50,7 @@ jobs:
           tail -5 build.log
 
       - name: Fabriquer l'IPA
+        if: steps.check.outputs.done != 'true'
         run: |
           cd ios
           mkdir -p Payload
@@ -39,14 +59,17 @@ jobs:
           ls -lh Camera4K.ipa
 
       - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.done != 'true'
         with:
-          name: Camera4K-ipa
+          name: Camera4K-ipa-${{ matrix.runner }}
           path: ios/Camera4K.ipa
 
       - name: Publier la dernière version (Releases › app-latest)
+        if: steps.check.outputs.done != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view app-latest --json body -q .body 2>/dev/null | grep -q "${GITHUB_SHA::7}"; then exit 0; fi
           gh release delete app-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create app-latest ios/Camera4K.ipa --title "Caméra 4K (dernière version)" \
             --notes "IPA non signée, à installer avec Sideloadly ou AltStore. Version ${GITHUB_SHA::7}." --latest
