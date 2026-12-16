@@ -1,13 +1,12 @@
 import SwiftUI
 
 struct SettingsView: View {
-    var onQualityChange: (VideoQuality) -> Void
-
     @EnvironmentObject var camera: CameraController
     @EnvironmentObject var library: VideoLibrary
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage("quality") private var qualityRaw = VideoQuality.uhd60.rawValue
+    @AppStorage("lens") private var lensRaw = LensMode.auto.rawValue
     @AppStorage("autoPhotos") private var autoPhotos = true
     @AppStorage("autoKDrive") private var autoKDrive = false
     @AppStorage(KDriveSettings.favKey) private var favLink = ""
@@ -22,16 +21,22 @@ struct SettingsView: View {
             Form {
                 Section {
                     Picker("Qualité", selection: $qualityRaw) {
-                        ForEach(VideoQuality.allCases) { Text($0.label).tag($0.rawValue) }
+                        ForEach(camera.availableQualities) { Text($0.label).tag($0.rawValue) }
+                        if !camera.availableQualities.contains(where: { $0.rawValue == qualityRaw }),
+                           let q = VideoQuality(rawValue: qualityRaw) {
+                            Text("\(q.label) (indisponible)").tag(qualityRaw)
+                        }
                     }
-                    .onChange(of: qualityRaw) { _, new in
-                        if let q = VideoQuality(rawValue: new) { onQualityChange(q) }
+                    .onChange(of: qualityRaw) { _, _ in applyCamera() }
+                    Picker("Objectif", selection: $lensRaw) {
+                        ForEach(camera.availableLenses) { Text($0.label).tag($0.rawValue) }
                     }
+                    .onChange(of: lensRaw) { _, _ in applyCamera() }
                     LabeledContent("Obtenu", value: camera.activeQuality?.label ?? "…")
                     LabeledContent("Caméra", value: camera.cameraName)
                     if let n = camera.note { Text(n).font(.footnote).foregroundColor(.orange) }
                 } header: { Text("Vidéo") } footer: {
-                    Text("Format HEVC (Haute efficacité). En 4K 60, une minute pèse environ 400 Mo.")
+                    Text("La liste montre ce que cet iPhone sait filmer. « Automatique » change d’objectif quand tu zoomes, ce qui peut faire un petit saut d’image : choisis un seul objectif pour une image parfaitement continue (zoom numérique). Format HEVC ; en 4K 60, une minute pèse environ 400 Mo.")
                 }
 
                 Section {
@@ -76,6 +81,11 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func applyCamera() {
+        camera.change(quality: VideoQuality(rawValue: qualityRaw) ?? .uhd60,
+                      lens: LensMode(rawValue: lensRaw) ?? .auto)
     }
 
     private func test() async {

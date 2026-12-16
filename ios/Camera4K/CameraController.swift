@@ -1,29 +1,69 @@
 import AVFoundation
 import UIKit
 
-/// Qualités proposées. Toutes sont filmées en HEVC (comme l'app Appareil photo en « Haute efficacité »).
-enum VideoQuality: String, CaseIterable, Identifiable {
-    case uhd60, uhd30, hd60, hd30
+/// Une qualité vidéo (définition + images par seconde). La liste proposée dans Réglages
+/// est lue sur l'iPhone lui-même : un modèle récent peut offrir 4K 120 i/s, 1080p 240 i/s…
+/// Toutes sont filmées en HEVC (comme l'app Appareil photo en « Haute efficacité »).
+struct VideoQuality: Hashable, Identifiable {
+    let width: Int32
+    let height: Int32
+    let fps: Double
+
+    static let uhd60 = VideoQuality(width: 3840, height: 2160, fps: 60)
+    static let resolutions: [(Int32, Int32)] = [(3840, 2160), (1920, 1080)]
+    static let frameRates: [Double] = [240, 120, 100, 60, 50, 30, 25, 24]
+
+    var id: String { rawValue }
+    var rawValue: String { "\(width)x\(height)@\(Int(fps))" }
+
+    init(width: Int32, height: Int32, fps: Double) {
+        self.width = width; self.height = height; self.fps = fps
+    }
+
+    init?(rawValue: String) {
+        let p = rawValue.split(whereSeparator: { $0 == "x" || $0 == "@" }).compactMap { Int($0) }
+        guard p.count == 3 else { return nil }
+        self.init(width: Int32(p[0]), height: Int32(p[1]), fps: Double(p[2]))
+    }
+
+    var resolutionLabel: String { width >= 3840 ? "4K" : "\(height)p" }
+    var label: String { "\(resolutionLabel) · \(Int(fps)) i/s" }
+
+    /// Ordre de repli si la qualité demandée n'existe pas sur cet objectif :
+    /// même définition à moins d'images, puis 1080p.
+    var fallbacks: [VideoQuality] {
+        var list = [self]
+        for r in Self.resolutions where r.1 <= height {
+            for f in Self.frameRates where f <= fps {
+                let q = VideoQuality(width: r.0, height: r.1, fps: f)
+                if !list.contains(q) { list.append(q) }
+            }
+        }
+        return list
+    }
+}
+
+/// Choix de l'objectif. « Automatique » laisse l'iPhone changer d'objectif quand on zoome
+/// (comme l'app Appareil photo), ce qui peut faire un petit saut d'image pendant la prise.
+/// Un objectif fixe n'en change jamais : zoom numérique uniquement, image parfaitement continue.
+enum LensMode: String, CaseIterable, Identifiable {
+    case auto, wide, ultraWide, tele
 
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .uhd60: return "4K · 60 i/s"
-        case .uhd30: return "4K · 30 i/s"
-        case .hd60: return "1080p · 60 i/s"
-        case .hd30: return "1080p · 30 i/s"
+        case .auto: return "Automatique (plusieurs objectifs)"
+        case .wide: return "Grand-angle 1× uniquement"
+        case .ultraWide: return "Ultra grand-angle 0,5× uniquement"
+        case .tele: return "Téléobjectif uniquement"
         }
     }
-    var width: Int32 { (self == .uhd60 || self == .uhd30) ? 3840 : 1920 }
-    var height: Int32 { (self == .uhd60 || self == .uhd30) ? 2160 : 1080 }
-    var fps: Double { (self == .uhd60 || self == .hd60) ? 60 : 30 }
-    /// Ordre de repli si l'iPhone ne propose pas la qualité demandée.
-    var fallbacks: [VideoQuality] {
+    var deviceTypes: [AVCaptureDevice.DeviceType] {
         switch self {
-        case .uhd60: return [.uhd60, .uhd30, .hd60, .hd30]
-        case .uhd30: return [.uhd30, .hd30]
-        case .hd60: return [.hd60, .hd30]
-        case .hd30: return [.hd30]
+        case .auto: return [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+        case .wide: return [.builtInWideAngleCamera]
+        case .ultraWide: return [.builtInUltraWideCamera]
+        case .tele: return [.builtInTelephotoCamera]
         }
     }
 }
@@ -47,6 +87,8 @@ final class CameraController: NSObject, ObservableObject {
     @Published var zoomRange: ClosedRange<CGFloat> = 1...5
     @Published var zoomMarks: [CGFloat] = [1, 2, 5]
     @Published var activeQuality: VideoQuality?
+    @Published var availableQualities: [VideoQuality] = []
+    @Published var availableLenses: [LensMode] = [.auto]
     @Published var cameraName = ""
     @Published var note: String?
     @Published var errorMessage: String?
@@ -65,7 +107,7 @@ final class CameraController: NSObject, ObservableObject {
 
     // MARK: - Démarrage
 
-    func start(quality: VideoQuality) {
+    func start(quality: VideoQuality, lens: LensMode) {
         Task {
             let videoOK = await AVCaptureDevice.requestAccess(for: .video)
             guard videoOK else {
@@ -76,7 +118,7 @@ final class CameraController: NSObject, ObservableObject {
             }
             let audioOK = await AVCaptureDevice.requestAccess(for: .audio)
             sessionQueue.async {
-                self.configure(quality: quality, withAudio: audioOK)
+                self.configure(quality: quality, lens: lens, withAudio: audioOK)
                 if !self.session.isRunning { self.session.startRunning() }
                 let running = self.session.isRunning
                 DispatchQueue.main.async {
@@ -87,10 +129,10 @@ final class CameraController: NSObject, ObservableObject {
         }
     }
 
-    func change(quality: VideoQuality) {
+    func change(quality: VideoQuality, lens: LensMode) {
         sessionQueue.async {
             guard !self.movieOutput.isRecording else { return }
-            self.configure(quality: quality, withAudio: self.audioInput != nil || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
+            self.configure(quality: quality, lens: lens, withAudio: self.audioInput != nil || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized)
         }
     }
 
@@ -102,22 +144,43 @@ final class CameraController: NSObject, ObservableObject {
 
     // MARK: - Choix de l'objectif et du format
 
-    /// Caméras arrière, de la plus polyvalente à la plus simple. Une caméra « virtuelle » (Triple, Double grand-angle)
-    /// passe toute seule d'un objectif à l'autre quand on zoome, même pendant l'enregistrement.
-    private static let deviceOrder: [AVCaptureDevice.DeviceType] = [
-        .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
-    ]
+    /// Caméras arrière pour un mode d'objectif. En automatique : de la plus polyvalente à la plus simple ;
+    /// une caméra « virtuelle » (Triple, Double grand-angle) passe d'un objectif à l'autre quand on zoome.
+    private func backDevices(_ lens: LensMode) -> [AVCaptureDevice] {
+        let found = AVCaptureDevice.DiscoverySession(deviceTypes: lens.deviceTypes, mediaType: .video, position: .back).devices
+        return lens.deviceTypes.compactMap { t in found.first { $0.deviceType == t } }
+    }
 
-    private func backDevices() -> [AVCaptureDevice] {
-        let found = AVCaptureDevice.DiscoverySession(deviceTypes: Self.deviceOrder, mediaType: .video, position: .back).devices
-        return Self.deviceOrder.compactMap { t in found.first { $0.deviceType == t } }
+    /// Toutes les qualités que cet iPhone sait filmer avec ce mode d'objectif, de la meilleure à la plus simple.
+    private func qualities(_ lens: LensMode) -> [VideoQuality] {
+        let devices = backDevices(lens)
+        var list: [VideoQuality] = []
+        for r in VideoQuality.resolutions {
+            for f in VideoQuality.frameRates {
+                let q = VideoQuality(width: r.0, height: r.1, fps: f)
+                if devices.contains(where: { bestFormat($0, q) != nil }) { list.append(q) }
+            }
+        }
+        return list
+    }
+
+    /// Zoom affiché du téléobjectif (2×, 3×, 5×…), lu sur la caméra virtuelle qui le contient.
+    private func telephotoDisplayZoom() -> CGFloat {
+        let virt = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualCamera],
+                                                    mediaType: .video, position: .back).devices
+        for d in virt {
+            guard let last = d.virtualDeviceSwitchOverVideoZoomFactors.last else { continue }
+            let m: CGFloat = d.deviceType == .builtInTripleCamera ? 0.5 : 1
+            return (CGFloat(truncating: last) * m).rounded()
+        }
+        return 2
     }
 
     private func bestFormat(_ d: AVCaptureDevice, _ q: VideoQuality) -> AVCaptureDevice.Format? {
         let candidates = d.formats.filter { f in
             let dims = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
             return dims.width == q.width && dims.height == q.height &&
-                f.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= q.fps - 0.5 }
+                f.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= q.fps - 0.5 && $0.minFrameRate <= q.fps + 0.5 }
         }
         func score(_ f: AVCaptureDevice.Format) -> Int {
             var s = 0
@@ -132,8 +195,8 @@ final class CameraController: NSObject, ObservableObject {
     }
 
     /// Cherche d'abord la qualité exacte sur la caméra la plus polyvalente, puis se replie.
-    private func pick(_ q: VideoQuality) -> (AVCaptureDevice, AVCaptureDevice.Format, VideoQuality)? {
-        let devices = backDevices()
+    private func pick(_ q: VideoQuality, _ lens: LensMode) -> (AVCaptureDevice, AVCaptureDevice.Format, VideoQuality)? {
+        let devices = backDevices(lens)
         for alt in q.fallbacks {
             for d in devices {
                 if let f = bestFormat(d, alt) { return (d, f, alt) }
@@ -142,8 +205,16 @@ final class CameraController: NSObject, ObservableObject {
         return nil
     }
 
-    private func configure(quality: VideoQuality, withAudio: Bool) {
-        guard let picked = pick(quality) else {
+    private func configure(quality: VideoQuality, lens requestedLens: LensMode, withAudio: Bool) {
+        let lenses = LensMode.allCases.filter { !backDevices($0).isEmpty }
+        // Objectif absent sur cet iPhone (ex. pas de téléobjectif) : on revient au grand-angle seul.
+        let lens = lenses.contains(requestedLens) ? requestedLens : (lenses.contains(.wide) ? .wide : .auto)
+        let list = qualities(lens)
+        DispatchQueue.main.async {
+            self.availableLenses = lenses
+            self.availableQualities = list
+        }
+        guard let picked = pick(quality, lens) ?? list.first.flatMap({ pick($0, lens) }) else {
             DispatchQueue.main.async { self.errorMessage = "Aucune caméra arrière compatible trouvée." }
             return
         }
@@ -176,7 +247,7 @@ final class CameraController: NSObject, ObservableObject {
         do {
             try d.lockForConfiguration()
             d.activeFormat = format
-            let frame = CMTime(value: 1, timescale: CMTimeScale(got.fps))
+            let frame = CMTime(value: 1, timescale: CMTimeScale(got.fps.rounded()))
             d.activeVideoMinFrameDuration = frame
             d.activeVideoMaxFrameDuration = frame
             if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
@@ -202,14 +273,18 @@ final class CameraController: NSObject, ObservableObject {
         var m: CGFloat = 1
         if d.deviceType == .builtInUltraWideCamera || d.constituentDevices.first?.deviceType == .builtInUltraWideCamera {
             m = 0.5
+        } else if d.deviceType == .builtInTelephotoCamera {
+            m = telephotoDisplayZoom()
         }
         displayMultiplier = m
         let switchOvers = d.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat(truncating: $0) * m }
         let lo = d.minAvailableVideoZoomFactor * m
         let tele = max(1, switchOvers.last ?? 1)
-        let hi = max(lo + 0.1, min(d.maxAvailableVideoZoomFactor * m, 5 * tele))
+        // Objectif seul : zoom numérique jusqu'à 10× sa valeur. Caméra virtuelle : 5× le téléobjectif, comme l'app Appareil photo.
+        let cap = switchOvers.isEmpty ? m * 10 : 5 * tele
+        let hi = max(lo + 0.1, min(d.maxAvailableVideoZoomFactor * m, cap))
         var marks = Set<CGFloat>()
-        let baseMarks: [CGFloat] = [0.5, 1, 2, 5, 10, 15, 25]
+        let baseMarks: [CGFloat] = [0.5, 1, 2, 5, 10, 15, 25, m]
         for v in baseMarks + switchOvers.map({ ($0 * 10).rounded() / 10 }) where v >= lo - 0.01 && v <= hi + 0.01 {
             marks.insert(v)
         }
@@ -225,16 +300,19 @@ final class CameraController: NSObject, ObservableObject {
         case .builtInTripleCamera: name = "Triple caméra"
         case .builtInDualWideCamera: name = "Double caméra grand-angle"
         case .builtInDualCamera: name = "Double caméra"
-        default: name = "Grand-angle"
+        case .builtInUltraWideCamera: name = "Ultra grand-angle seul"
+        case .builtInTelephotoCamera: name = "Téléobjectif seul"
+        default: name = d.isVirtualDevice ? "Caméra" : "Grand-angle seul"
         }
         let exact = got == quality
+        let lensNote = lens == requestedLens ? nil : "Objectif demandé absent sur cet iPhone"
         DispatchQueue.main.async {
             self.zoomRange = lo...hi
             self.zoomMarks = marks.sorted()
             self.zoom = target
             self.activeQuality = got
             self.cameraName = name
-            self.note = exact ? nil : "\(quality.label) indisponible : \(got.label)"
+            self.note = exact ? lensNote : "\(quality.label) indisponible avec cet objectif : \(got.label)"
         }
     }
 

@@ -47,6 +47,7 @@ struct ContentView: View {
     @EnvironmentObject var uploader: UploadManager
 
     @AppStorage("quality") private var qualityRaw = VideoQuality.uhd60.rawValue
+    @AppStorage("lens") private var lensRaw = LensMode.auto.rawValue
     @AppStorage("autoPhotos") private var autoPhotos = true
     @AppStorage("autoKDrive") private var autoKDrive = false
 
@@ -95,7 +96,7 @@ struct ContentView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showGallery) { GalleryView() }
-        .sheet(isPresented: $showSettings) { SettingsView(onQualityChange: { camera.change(quality: $0) }) }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .alert("Caméra 4K", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(alert ?? "") }
@@ -103,7 +104,8 @@ struct ContentView: View {
         .onReceive(uploader.$message) { if let m = $0 { alert = m; uploader.message = nil } }
         .onAppear {
             camera.onFinishedRecording = { url in Task { await finished(url) } }
-            camera.start(quality: quality)
+            if VideoQuality(rawValue: qualityRaw) == nil { qualityRaw = VideoQuality.uhd60.rawValue }  // ancien format
+            camera.start(quality: quality, lens: LensMode(rawValue: lensRaw) ?? .auto)
         }
     }
 
