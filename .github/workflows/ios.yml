@@ -1,45 +1,77 @@
 name: App iPhone
 
+# Les Mac de GitHub sont souvent saturés. Fonctionnement :
+# - un essai toutes les 15 minutes (et à chaque modification de l'app) tant que la dernière version n'est pas publiée ;
+# - un petit job Linux surveille : si aucun Mac n'a pris la compilation après 12 minutes, il ANNULE l'essai
+#   (un essai annulé n'envoie pas de mail, contrairement à un échec) ; l'essai suivant repart tout seul ;
+# - une fois la version publiée, les essais suivants s'arrêtent en quelques secondes.
 on:
   push:
     branches: [main]
     paths: ["ios/**", ".github/workflows/ios.yml"]
+  schedule:
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: false
 
 jobs:
-  build:
-    # Les Mac de GitHub sont parfois saturés : on tente plusieurs types en parallèle,
-    # le premier qui démarre publie l'app, les autres s'arrêtent tout seuls.
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-15-intel, macos-26]
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: true
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      need: ${{ steps.c.outputs.need }}
+      runner: ${{ steps.c.outputs.runner }}
     steps:
-      - name: Déjà publiée par un autre Mac ?
-        id: check
+      - id: c
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view app-latest -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -q "${GITHUB_SHA::7}"; then
-            echo "Cette version est déjà publiée."; echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "Version ${GITHUB_SHA::7} déjà publiée."; echo "need=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "need=true" >> "$GITHUB_OUTPUT"
           fi
+          # Alterne les types de Mac d'un essai à l'autre.
+          runners=(macos-15 macos-15-intel macos-26)
+          echo "runner=${runners[$(( GITHUB_RUN_NUMBER % 3 ))]}" >> "$GITHUB_OUTPUT"
 
+  watchdog:
+    needs: check
+    if: needs.check.outputs.need == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 24); do
+            sleep 30
+            s=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[]|select(.name|startswith("build"))|.status')
+            echo "Mac : $s"
+            if [ -n "$s" ] && [ "$s" != "queued" ]; then echo "Un Mac compile."; exit 0; fi
+          done
+          echo "Aucun Mac libre : essai annulé, le suivant repartira tout seul."
+          gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
+          sleep 60
+
+  build:
+    needs: check
+    if: needs.check.outputs.need == 'true'
+    runs-on: ${{ needs.check.outputs.runner }}
+    steps:
       - uses: actions/checkout@v4
-        if: steps.check.outputs.done != 'true'
 
       - name: Générer le projet Xcode
-        if: steps.check.outputs.done != 'true'
         run: |
           brew install xcodegen
           cd ios && xcodegen generate
 
       - name: Compiler (sans signature)
-        if: steps.check.outputs.done != 'true'
         run: |
           cd ios
           xcodebuild -project Camera4K.xcodeproj -scheme Camera4K -configuration Release \
@@ -50,7 +82,6 @@ jobs:
           tail -5 build.log
 
       - name: Fabriquer l'IPA
-        if: steps.check.outputs.done != 'true'
         run: |
           cd ios
           mkdir -p Payload
@@ -59,17 +90,14 @@ jobs:
           ls -lh Camera4K.ipa
 
       - uses: actions/upload-artifact@v4
-        if: steps.check.outputs.done != 'true'
         with:
-          name: Camera4K-ipa-${{ matrix.runner }}
+          name: Camera4K-ipa
           path: ios/Camera4K.ipa
 
       - name: Publier la dernière version (Releases › app-latest)
-        if: steps.check.outputs.done != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view app-latest --json body -q .body 2>/dev/null | grep -q "${GITHUB_SHA::7}"; then exit 0; fi
           gh release delete app-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create app-latest ios/Camera4K.ipa --title "Caméra 4K (dernière version)" \
             --notes "IPA non signée, à installer avec Sideloadly ou AltStore. Version ${GITHUB_SHA::7}." --latest
