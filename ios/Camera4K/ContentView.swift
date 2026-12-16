@@ -49,6 +49,7 @@ struct ContentView: View {
     @AppStorage("quality") private var qualityRaw = VideoQuality.uhd60.rawValue
     @AppStorage("lens") private var lensRaw = LensMode.auto.rawValue
     @AppStorage("autoPhotos") private var autoPhotos = true
+    @AppStorage("favoriteByDefault") private var favoriteByDefault = false
     @AppStorage("autoKDrive") private var autoKDrive = false
 
     @State private var pendingFavorite = false
@@ -170,7 +171,7 @@ struct ContentView: View {
                     camera.stopRecording()
                 } else {
                     withAnimation { showAfter = false }
-                    pendingFavorite = false
+                    pendingFavorite = favoriteByDefault
                     camera.startRecording()
                 }
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -245,8 +246,8 @@ struct ContentView: View {
                      ? "Il sera aussi retiré de Photos (iOS te demandera de confirmer)."
                      : "La vidéo sera définitivement supprimée.")
             }
-            Text(KDriveSettings.isConfigured ? "Range la vidéo et l’envoie dans le dossier kDrive correspondant."
-                 : "Range la vidéo (configure kDrive dans Réglages pour l’envoi automatique).")
+            Text((item.favorite ? "Classée ★ Favori." : "Classée « Autre » par défaut.")
+                 + (KDriveSettings.isConfigured ? " Toucher un bouton l’envoie dans le dossier kDrive correspondant." : ""))
                 .font(.caption2).foregroundColor(.secondary)
         }
         .padding(12)
@@ -271,7 +272,6 @@ struct ContentView: View {
     private func classify(_ id: UUID, favorite: Bool) {
         Task {
             await VideoActions.setFavorite(id, favorite, library: library)
-            if !autoPhotos, let err = await VideoActions.saveToPhotos(id, library: library) { alert = err }
             if KDriveSettings.isConfigured, library.item(id)?.uploadedTo == nil {
                 uploader.enqueue([id], library: library)
             }

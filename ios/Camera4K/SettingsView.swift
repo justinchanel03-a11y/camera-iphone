@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("quality") private var qualityRaw = VideoQuality.uhd60.rawValue
     @AppStorage("lens") private var lensRaw = LensMode.auto.rawValue
     @AppStorage("autoPhotos") private var autoPhotos = true
+    @AppStorage("favoriteByDefault") private var favoriteByDefault = false
     @AppStorage("autoKDrive") private var autoKDrive = false
     @AppStorage(KDriveSettings.favKey) private var favLink = ""
     @AppStorage(KDriveSettings.otherKey) private var otherLink = ""
@@ -41,8 +42,9 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Enregistrer automatiquement dans Photos", isOn: $autoPhotos)
+                    Toggle("Nouvelles vidéos en Favori", isOn: $favoriteByDefault)
                 } footer: {
-                    Text("Chaque vidéo est ajoutée à Photos dès la fin de la prise. « Favori » met aussi le ♡ dans Photos.")
+                    Text("Activé : chaque vidéo est ajoutée à Photos dès la fin de la prise (« Favori » met aussi le ♡). Désactivé : les vidéos restent dans l’app ; ajoute-les à Photos depuis la galerie. Par défaut, une nouvelle vidéo est classée « Autre ».")
                 }
 
                 Section {
